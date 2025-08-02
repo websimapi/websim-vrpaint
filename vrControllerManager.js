@@ -104,6 +104,14 @@ export class VRControllerManager {
 
         const state = this.gamepadStates.get(handedness);
         
+        // Add detailed button state debugging
+        console.log(`[${timestamp}] BUTTON STATE ANALYSIS for ${handedness}:`, {
+            currentStateLength: state.buttons.length,
+            gamepadButtonCount: gamepad.buttons.length,
+            stateExists: !!state,
+            lastUpdate: state.lastUpdate
+        });
+        
         // Update buttons with comprehensive logging
         gamepad.buttons.forEach((button, index) => {
             const wasPressed = state.buttons[index]?.pressed || false;
@@ -113,6 +121,34 @@ export class VRControllerManager {
             const isPressed = button.pressed;
             const isTouched = button.touched;
             const currentValue = button.value;
+            
+            // Log EVERY button state for debugging
+            console.log(`[${timestamp}] BUTTON ${index} DETAILED STATE for ${handedness}:`, {
+                buttonName: this.getButtonName(index),
+                rawButton: {
+                    pressed: button.pressed,
+                    touched: button.touched, 
+                    value: button.value,
+                    constructor: button.constructor.name
+                },
+                previousState: {
+                    pressed: wasPressed,
+                    touched: wasTouched,
+                    value: wasValue
+                },
+                currentState: {
+                    pressed: isPressed,
+                    touched: isTouched,
+                    value: currentValue
+                },
+                changeDetected: {
+                    pressedChanged: isPressed !== wasPressed,
+                    touchedChanged: isTouched !== wasTouched,
+                    valueChanged: Math.abs(currentValue - wasValue) > 0.001
+                },
+                willTriggerPress: isPressed && !wasPressed,
+                willTriggerRelease: !isPressed && wasPressed
+            });
             
             // Log ANY change in button state
             if (isPressed !== wasPressed || isTouched !== wasTouched || Math.abs(currentValue - wasValue) > 0.001) {
@@ -133,8 +169,10 @@ export class VRControllerManager {
             
             // Handle button press events
             if (isPressed && !wasPressed) {
+                console.log(`[${timestamp}] *** TRIGGERING BUTTON PRESS for ${handedness} button ${index} ***`);
                 this.onButtonPress(handedness, index, button, timestamp);
             } else if (!isPressed && wasPressed) {
+                console.log(`[${timestamp}] *** TRIGGERING BUTTON RELEASE for ${handedness} button ${index} ***`);
                 this.onButtonRelease(handedness, index, button, timestamp);
             }
             
@@ -224,8 +262,13 @@ export class VRControllerManager {
             value: button.value.toFixed(4),
             pressed: button.pressed,
             touched: button.touched,
-            buttonObject: button
+            buttonObject: button,
+            buttonType: typeof button,
+            buttonKeys: Object.keys(button)
         });
+        
+        // Force update debug panel immediately
+        this.updateDebugPanelImmediate(handedness, buttonIndex, buttonName, 'press', timestamp);
         
         // Dispatch debug event with more data
         document.dispatchEvent(new CustomEvent('debugInput', {
@@ -264,6 +307,29 @@ export class VRControllerManager {
             default:
                 console.log(`[${timestamp}] *** ${handedness.toUpperCase()} UNKNOWN BUTTON ${buttonIndex} *** - Value: ${button.value.toFixed(4)}`);
         }
+    }
+
+    updateDebugPanelImmediate(handedness, buttonIndex, buttonName, action, timestamp) {
+        // Directly update debug panel for immediate feedback
+        const inputDescription = `${handedness} ${buttonName} ${action}`;
+        const debugEvent = new CustomEvent('debugInput', {
+            detail: { 
+                type: 'button', 
+                handedness, 
+                buttonIndex,
+                buttonName,
+                timestamp,
+                action,
+                immediate: true
+            }
+        });
+        
+        // Force immediate dispatch
+        setTimeout(() => {
+            document.dispatchEvent(debugEvent);
+        }, 0);
+        
+        console.log(`[${timestamp}] IMMEDIATE DEBUG UPDATE: ${inputDescription}`);
     }
 
     onButtonRelease(handedness, buttonIndex, button, timestamp) {

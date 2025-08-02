@@ -251,20 +251,41 @@ class VRDemo {
             // More verbose session debugging
             const session = this.renderer.xr.getSession();
             if (session) {
-                // Log input sources periodically
-                if (time % 2000 < 16) { // Every ~2 seconds
-                    console.log(`[${Date.now()}] SESSION INPUT SOURCES:`, {
-                        count: session.inputSources.length,
-                        sources: Array.from(session.inputSources).map((source, i) => ({
-                            index: i,
-                            handedness: source.handedness,
-                            targetRayMode: source.targetRayMode,
-                            hasGamepad: !!source.gamepad,
-                            hasHand: !!source.hand,
-                            gamepadId: source.gamepad?.id,
-                            buttonCount: source.gamepad?.buttons.length,
-                            axisCount: source.gamepad?.axes.length
-                        }))
+                // Add periodic detailed session logging
+                if (time % 5000 < 16) { // Every ~5 seconds
+                    console.log(`[${Date.now()}] COMPREHENSIVE SESSION DEBUG:`, {
+                        sessionId: session.sessionId,
+                        visibilityState: session.visibilityState,
+                        frameRate: session.frameRate,
+                        renderState: session.renderState,
+                        inputSourceCount: session.inputSources.length,
+                        detailedInputSources: Array.from(session.inputSources).map((source, i) => {
+                            const gamepadDebug = source.gamepad ? {
+                                id: source.gamepad.id,
+                                connected: source.gamepad.connected,
+                                mapping: source.gamepad.mapping,
+                                timestamp: source.gamepad.timestamp,
+                                buttonStates: source.gamepad.buttons.map((btn, btnIndex) => ({
+                                    index: btnIndex,
+                                    pressed: btn.pressed,
+                                    touched: btn.touched,
+                                    value: btn.value,
+                                    type: typeof btn,
+                                    constructor: btn.constructor.name
+                                })),
+                                axes: source.gamepad.axes
+                            } : null;
+                            
+                            return {
+                                index: i,
+                                handedness: source.handedness,
+                                targetRayMode: source.targetRayMode,
+                                hasGamepad: !!source.gamepad,
+                                hasHand: !!source.hand,
+                                profiles: source.profiles,
+                                gamepadDebug
+                            };
+                        })
                     });
                 }
             }
