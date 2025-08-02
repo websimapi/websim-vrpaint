@@ -12,36 +12,57 @@ export class PlayerMovement {
         this.velocity = new THREE.Vector3();
         this.isVRActive = false;
         
-        // VR reference space handling
-        this.baseReferenceSpace = null;
-        this.currentReferenceSpace = null;
-        this.playerPosition = new THREE.Vector3(0, 0, 0);
+        // Create player rig for VR movement
+        this.playerRig = new THREE.Group();
+        this.playerRig.add(this.camera);
+        
+        // Store original camera parent for cleanup
+        this.originalCameraParent = null;
         
         this.setupEventListeners();
         
-        console.log('PlayerMovement initialized with camera:', camera);
+        console.log('PlayerMovement initialized with simplified VR movement system');
     }
     
     setupEventListeners() {
         // Listen for VR session events
         this.renderer.xr.addEventListener('sessionstart', () => {
             this.isVRActive = true;
-            this.baseReferenceSpace = this.renderer.xr.getReferenceSpace();
-            this.currentReferenceSpace = this.baseReferenceSpace;
-            this.playerPosition.set(0, 0, 0);
-            console.log('PlayerMovement: VR session started, movement enabled');
+            
+            // Set up player rig for VR
+            this.originalCameraParent = this.camera.parent;
+            if (this.originalCameraParent) {
+                this.originalCameraParent.remove(this.camera);
+                this.originalCameraParent.add(this.playerRig);
+            }
+            this.playerRig.add(this.camera);
+            
+            // Reset position
+            this.playerRig.position.set(0, 0, 0);
+            this.velocity.set(0, 0, 0);
+            
+            console.log('PlayerMovement: VR session started, player rig created');
         });
         
         this.renderer.xr.addEventListener('sessionend', () => {
             this.isVRActive = false;
             this.velocity.set(0, 0, 0);
-            this.playerPosition.set(0, 0, 0);
-            console.log('PlayerMovement: VR session ended, movement disabled');
+            
+            // Restore original camera setup
+            if (this.originalCameraParent) {
+                this.playerRig.remove(this.camera);
+                this.originalCameraParent.remove(this.playerRig);
+                this.originalCameraParent.add(this.camera);
+            }
+            
+            console.log('PlayerMovement: VR session ended, camera restored');
         });
     }
     
     update(deltaTime, controllerManager) {
-        if (!this.isVRActive || !controllerManager) return;
+        if (!this.isVRActive || !controllerManager || !this.playerRig.parent) {
+            return;
+        }
         
         // Get left controller movement input
         const leftControllerState = controllerManager.getGamepadState('left');
@@ -68,11 +89,10 @@ export class PlayerMovement {
         
         // Create right vector (perpendicular to forward)
         const rightVector = new THREE.Vector3();
-        rightVector.crossVectors(cameraDirection, vrCamera.up).normalize();
+        rightVector.crossVectors(cameraDirection, new THREE.Vector3(0, 1, 0)).normalize();
         
-        // Create forward vector (parallel to ground)
-        const forwardVector = new THREE.Vector3();
-        forwardVector.crossVectors(vrCamera.up, rightVector).normalize();
+        // Create forward vector (parallel to ground - project camera direction onto XZ plane)
+        const forwardVector = new THREE.Vector3(cameraDirection.x, 0, cameraDirection.z).normalize();
         
         // Calculate movement vector
         const moveVector = new THREE.Vector3();
@@ -82,58 +102,27 @@ export class PlayerMovement {
         // Apply speed and time
         this.velocity.copy(moveVector).multiplyScalar(this.moveSpeed * stickMagnitude);
         
-        // Apply movement to player position
+        // Apply movement directly to player rig
         const movement = this.velocity.clone().multiplyScalar(deltaTime);
-        this.playerPosition.add(movement);
-        
-        // Update the reference space with the new offset
-        this.updateVRReferenceSpace();
+        this.playerRig.position.add(movement);
         
         // Log movement for debugging
-        if (stickMagnitude > this.deadzone) {
-            console.log('PlayerMovement: Moving', {
-                leftStickX: leftStickX.toFixed(3),
-                leftStickY: leftStickY.toFixed(3),
-                magnitude: stickMagnitude.toFixed(3),
-                velocity: {
-                    x: this.velocity.x.toFixed(3),
-                    y: this.velocity.y.toFixed(3),
-                    z: this.velocity.z.toFixed(3)
-                },
-                playerPosition: {
-                    x: this.playerPosition.x.toFixed(3),
-                    y: this.playerPosition.y.toFixed(3),
-                    z: this.playerPosition.z.toFixed(3)
-                }
-            });
-        }
-    }
-    
-    updateVRReferenceSpace() {
-        if (!this.baseReferenceSpace) return;
-        
-        // Create a transform matrix for the player offset
-        const offsetTransform = new XRRigidTransform({
-            x: this.playerPosition.x,
-            y: this.playerPosition.y,
-            z: this.playerPosition.z
+        console.log('PlayerMovement: Moving player rig', {
+            leftStickX: leftStickX.toFixed(3),
+            leftStickY: leftStickY.toFixed(3),
+            magnitude: stickMagnitude.toFixed(3),
+            velocity: {
+                x: this.velocity.x.toFixed(3),
+                y: this.velocity.y.toFixed(3),
+                z: this.velocity.z.toFixed(3)
+            },
+            playerRigPosition: {
+                x: this.playerRig.position.x.toFixed(3),
+                y: this.playerRig.position.y.toFixed(3),
+                z: this.playerRig.position.z.toFixed(3)
+            },
+            deltaTime: deltaTime.toFixed(4)
         });
-        
-        // Create a new reference space with the offset
-        try {
-            this.currentReferenceSpace = this.baseReferenceSpace.getOffsetReferenceSpace(offsetTransform);
-            
-            // Update the renderer's reference space
-            this.renderer.xr.setReferenceSpace(this.currentReferenceSpace);
-            
-            console.log('PlayerMovement: Updated VR reference space with offset:', {
-                x: this.playerPosition.x.toFixed(3),
-                y: this.playerPosition.y.toFixed(3),
-                z: this.playerPosition.z.toFixed(3)
-            });
-        } catch (error) {
-            console.error('PlayerMovement: Error updating reference space:', error);
-        }
     }
     
     // Handle right stick for camera rotation (optional)
@@ -152,17 +141,18 @@ export class PlayerMovement {
         const stickMagnitude = Math.sqrt(rightStickX * rightStickX + rightStickY * rightStickY);
         if (stickMagnitude < this.deadzone) return;
         
-        // Apply rotation (this is optional for VR as head tracking usually handles this)
+        // Apply rotation to player rig (this rotates the entire play area)
         const rotationAmount = this.rotationSpeed * stickMagnitude * deltaTime;
         
         if (Math.abs(rightStickX) > this.deadzone) {
-            this.camera.rotateY(-rightStickX * rotationAmount);
+            this.playerRig.rotateY(-rightStickX * rotationAmount);
         }
         
-        console.log('PlayerMovement: Camera rotation', {
+        console.log('PlayerMovement: Player rig rotation', {
             rightStickX: rightStickX.toFixed(3),
             rightStickY: rightStickY.toFixed(3),
-            rotationAmount: rotationAmount.toFixed(3)
+            rotationAmount: rotationAmount.toFixed(3),
+            playerRigRotation: this.playerRig.rotation.y.toFixed(3)
         });
     }
     
@@ -174,5 +164,9 @@ export class PlayerMovement {
     setDeadzone(deadzone) {
         this.deadzone = deadzone;
         console.log(`PlayerMovement: Deadzone set to ${deadzone}`);
+    }
+    
+    getPlayerRig() {
+        return this.playerRig;
     }
 }

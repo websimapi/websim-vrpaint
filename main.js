@@ -45,6 +45,9 @@ class VRDemo {
         // Initialize player movement
         this.playerMovement = new PlayerMovement(this.camera, this.renderer);
         
+        // Add player rig to scene
+        this.scene.add(this.playerMovement.getPlayerRig());
+        
         // Store last time for delta calculation
         this.lastTime = 0;
         
