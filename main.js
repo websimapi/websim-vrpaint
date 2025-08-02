@@ -295,10 +295,11 @@ class DebugPanel {
         this.leftHandEl = document.getElementById('left-hand');
         this.rightHandEl = document.getElementById('right-hand');
         this.lastInputEl = document.getElementById('last-input');
+        this.rawInputDataEl = document.getElementById('raw-input-data');
         
         this.controllerStates = {
-            left: { connected: false, buttons: [] },
-            right: { connected: false, buttons: [] }
+            left: { connected: false, buttons: [], lastSeen: 0 },
+            right: { connected: false, buttons: [], lastSeen: 0 }
         };
         
         this.handStates = {
@@ -307,12 +308,55 @@ class DebugPanel {
         };
         
         this.setupEventListeners();
+        
+        // Add periodic logging for debugging
+        setInterval(() => {
+            this.logPeriodicStatus();
+        }, 3000);
     }
     
     setupEventListeners() {
-        // Listen for VR events
+        // Listen for VR events with more detailed logging
         document.addEventListener('vrColorChange', (event) => {
-            this.updateLastInput(`Color change: ${event.detail.handedness}`);
+            const timestamp = Date.now();
+            console.log(`[${timestamp}] VR Color Change Event:`, event.detail);
+            this.updateLastInput(`Color change: ${event.detail.handedness} at ${timestamp}`);
+        });
+        
+        // Listen for debug input events
+        document.addEventListener('debugInput', (event) => {
+            const detail = event.detail;
+            const timestamp = detail.timestamp || Date.now();
+            
+            let inputDescription = '';
+            switch (detail.type) {
+                case 'button':
+                    inputDescription = `${detail.handedness} ${detail.buttonName} ${detail.action} (${detail.value?.toFixed(2) || 'N/A'})`;
+                    break;
+                case 'thumbstick':
+                    inputDescription = `${detail.handedness} thumbstick ${detail.magnitude?.toFixed(2)} @ ${detail.angle?.toFixed(0)}°`;
+                    break;
+                default:
+                    inputDescription = `${detail.handedness} ${detail.type}`;
+            }
+            
+            this.updateLastInput(`[${timestamp}] ${inputDescription}`);
+        });
+    }
+    
+    logPeriodicStatus() {
+        const timestamp = Date.now();
+        console.log(`[${timestamp}] PERIODIC STATUS CHECK:`, {
+            leftController: {
+                connected: this.controllerStates.left.connected,
+                lastSeen: this.controllerStates.left.lastSeen,
+                timeSinceLastSeen: timestamp - this.controllerStates.left.lastSeen
+            },
+            rightController: {
+                connected: this.controllerStates.right.connected,
+                lastSeen: this.controllerStates.right.lastSeen,  
+                timeSinceLastSeen: timestamp - this.controllerStates.right.lastSeen
+            }
         });
     }
     
@@ -320,47 +364,50 @@ class DebugPanel {
         const session = xr.getSession();
         if (!session) return;
         
-        // Update controller states
-        for (const inputSource of session.inputSources) {
-            const handedness = inputSource.handedness;
-            
-            if (inputSource.gamepad) {
-                this.updateControllerState(handedness, inputSource.gamepad);
+        const timestamp = Date.now();
+        
+        // Reset states
+        this.controllerStates.left.connected = false;
+        this.controllerStates.right.connected = false;
+        this.handStates.left.detected = false;
+        this.handStates.right.detected = false;
+        
+        // Update controller states with better error handling
+        try {
+            for (const inputSource of session.inputSources) {
+                const handedness = inputSource.handedness;
+                
+                if (inputSource.gamepad) {
+                    this.updateControllerState(handedness, inputSource.gamepad, timestamp);
+                }
+                
+                if (inputSource.hand) {
+                    this.updateHandState(handedness, inputSource.hand, frame, xr);
+                }
             }
-            
-            if (inputSource.hand) {
-                this.updateHandState(handedness, inputSource.hand, frame, xr);
-            }
+        } catch (error) {
+            console.error(`[${timestamp}] Error in debug panel update:`, error);
         }
         
         this.updateDisplay();
     }
     
-    updateControllerState(handedness, gamepad) {
+    updateControllerState(handedness, gamepad, timestamp) {
         const state = this.controllerStates[handedness];
         state.connected = true;
+        state.lastSeen = timestamp;
         
-        // Check buttons
-        state.buttons = gamepad.buttons.map((button, index) => ({
-            index,
-            pressed: button.pressed,
-            value: button.value
-        }));
-        
-        // Log button presses
-        state.buttons.forEach(button => {
-            if (button.pressed) {
-                this.updateLastInput(`${handedness} button ${button.index} pressed (${button.value.toFixed(2)})`);
-            }
-        });
-        
-        // Check thumbstick
-        if (gamepad.axes.length >= 2) {
-            const x = gamepad.axes[0];
-            const y = gamepad.axes[1];
-            if (Math.abs(x) > 0.1 || Math.abs(y) > 0.1) {
-                this.updateLastInput(`${handedness} thumbstick: ${x.toFixed(2)}, ${y.toFixed(2)}`);
-            }
+        // Check buttons with better error handling
+        try {
+            state.buttons = gamepad.buttons.map((button, index) => ({
+                index,
+                pressed: button.pressed,
+                touched: button.touched,
+                value: button.value
+            }));
+        } catch (error) {
+            console.error(`[${timestamp}] Error reading buttons for ${handedness}:`, error);
+            state.buttons = [];
         }
     }
     
@@ -448,7 +495,14 @@ class DebugPanel {
     
     updateLastInput(input) {
         const timestamp = Date.now();
-        const timestampedInput = `[${timestamp}] ${input}`;
+        let timestampedInput;
+        
+        // Check if input already has timestamp
+        if (input.includes('[')) {
+            timestampedInput = input;
+        } else {
+            timestampedInput = `[${timestamp}] ${input}`;
+        }
         
         this.lastInputEl.textContent = timestampedInput;
         this.lastInputEl.className = 'button-pressed';
@@ -458,19 +512,16 @@ class DebugPanel {
             this.lastInputEl.className = '';
         }, 1000);
         
-        console.log('DEBUG PANEL: ' + timestampedInput);
+        console.log('DEBUG PANEL INPUT: ' + timestampedInput);
         
         // Also log to a debug array for easy copying
         if (!window.debugLog) window.debugLog = [];
         window.debugLog.push(timestampedInput);
         
-        // Keep only last 50 entries
-        if (window.debugLog.length > 50) {
-            window.debugLog = window.debugLog.slice(-50);
+        // Keep only last 100 entries for more data
+        if (window.debugLog.length > 100) {
+            window.debugLog = window.debugLog.slice(-100);
         }
-        
-        // Make it easy to copy all debug info
-        console.log('COPY DEBUG LOG:', window.debugLog.join('\n'));
     }
 }
 

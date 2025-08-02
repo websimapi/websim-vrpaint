@@ -4,17 +4,58 @@ export class VRControllerManager {
     constructor(controllers) {
         this.controllers = controllers;
         this.gamepadStates = new Map();
+        this.debugRawInput = true; // Enable detailed debugging
     }
 
     update(frame, xr) {
         const session = xr.getSession();
-        if (!session) return;
+        if (!session) {
+            console.log('[VRControllerManager] No XR session available');
+            return;
+        }
 
-        // Update gamepad states
-        for (const inputSource of session.inputSources) {
-            if (inputSource.gamepad) {
-                this.updateGamepadState(inputSource);
+        const timestamp = Date.now();
+        
+        // Log all input sources for debugging
+        if (this.debugRawInput && timestamp % 1000 < 50) { // Every ~1 second
+            console.log(`[${timestamp}] INPUT SOURCES DEBUG:`, {
+                totalSources: session.inputSources.length,
+                sources: Array.from(session.inputSources).map((source, i) => ({
+                    index: i,
+                    handedness: source.handedness,
+                    targetRayMode: source.targetRayMode,
+                    hasGamepad: !!source.gamepad,
+                    hasHand: !!source.hand,
+                    gamepadAvailable: source.gamepad ? 'YES' : 'NO',
+                    gamepadId: source.gamepad?.id || 'N/A',
+                    gamepadMapping: source.gamepad?.mapping || 'N/A',
+                    buttonCount: source.gamepad?.buttons?.length || 0,
+                    axisCount: source.gamepad?.axes?.length || 0
+                }))
+            });
+        }
+
+        // Update gamepad states with better error handling
+        try {
+            for (const inputSource of session.inputSources) {
+                if (inputSource.gamepad) {
+                    try {
+                        this.updateGamepadState(inputSource, timestamp);
+                    } catch (error) {
+                        console.error(`[${timestamp}] Error updating gamepad for ${inputSource.handedness}:`, error);
+                    }
+                } else if (inputSource.handedness) {
+                    // Log when we have a controller but no gamepad
+                    if (timestamp % 2000 < 50) { // Every ~2 seconds
+                        console.log(`[${timestamp}] ${inputSource.handedness} controller has no gamepad:`, {
+                            targetRayMode: inputSource.targetRayMode,
+                            profiles: inputSource.profiles
+                        });
+                    }
+                }
             }
+        } catch (error) {
+            console.error(`[${timestamp}] Error in controller update:`, error);
         }
 
         // Update controller positions and interactions
@@ -23,99 +64,216 @@ export class VRControllerManager {
         });
     }
 
-    updateGamepadState(inputSource) {
+    updateGamepadState(inputSource, timestamp) {
         const gamepad = inputSource.gamepad;
         const handedness = inputSource.handedness;
-        const timestamp = Date.now();
         
-        console.log(`[${timestamp}] Raw gamepad data for ${handedness}:`, {
-            buttons: gamepad.buttons.map((btn, i) => ({ 
-                index: i, 
-                pressed: btn.pressed, 
-                touched: btn.touched, 
-                value: btn.value.toFixed(3) 
-            })),
-            axes: gamepad.axes.map((axis, i) => ({ 
-                index: i, 
-                value: axis.toFixed(3) 
-            })),
-            id: gamepad.id,
-            mapping: gamepad.mapping
-        });
+        // More detailed gamepad logging
+        if (this.debugRawInput) {
+            console.log(`[${timestamp}] DETAILED GAMEPAD STATE for ${handedness}:`, {
+                id: gamepad.id,
+                mapping: gamepad.mapping,
+                connected: gamepad.connected,
+                timestamp: gamepad.timestamp,
+                buttonCount: gamepad.buttons.length,
+                axisCount: gamepad.axes.length,
+                buttons: gamepad.buttons.map((btn, i) => ({ 
+                    index: i, 
+                    pressed: btn.pressed, 
+                    touched: btn.touched, 
+                    value: parseFloat(btn.value.toFixed(4))
+                })),
+                axes: gamepad.axes.map((axis, i) => ({ 
+                    index: i, 
+                    value: parseFloat(axis.toFixed(4))
+                }))
+            });
+            
+            // Update raw input display
+            this.updateRawInputDisplay(handedness, gamepad);
+        }
         
         if (!this.gamepadStates.has(handedness)) {
             this.gamepadStates.set(handedness, {
                 buttons: [],
-                axes: []
+                axes: [],
+                lastUpdate: timestamp
             });
+            console.log(`[${timestamp}] Initialized gamepad state for ${handedness}`);
         }
 
         const state = this.gamepadStates.get(handedness);
         
-        // Update buttons with more verbose logging
+        // Update buttons with comprehensive logging
         gamepad.buttons.forEach((button, index) => {
             const wasPressed = state.buttons[index]?.pressed || false;
             const wasTouched = state.buttons[index]?.touched || false;
+            const wasValue = state.buttons[index]?.value || 0;
+            
             const isPressed = button.pressed;
             const isTouched = button.touched;
+            const currentValue = button.value;
             
-            // Log any button state changes
-            if (isPressed !== wasPressed || isTouched !== wasTouched) {
-                console.log(`[${timestamp}] ${handedness} Button ${index} state change:`, {
-                    wasPressed,
-                    isPressed,
-                    wasTouched,
-                    isTouched,
-                    value: button.value.toFixed(3),
-                    buttonObject: button
+            // Log ANY change in button state
+            if (isPressed !== wasPressed || isTouched !== wasTouched || Math.abs(currentValue - wasValue) > 0.001) {
+                console.log(`[${timestamp}] ${handedness.toUpperCase()} BUTTON ${index} CHANGED:`, {
+                    buttonName: this.getButtonName(index),
+                    changes: {
+                        pressed: { from: wasPressed, to: isPressed },
+                        touched: { from: wasTouched, to: isTouched },
+                        value: { from: wasValue.toFixed(4), to: currentValue.toFixed(4) }
+                    },
+                    rawButton: {
+                        pressed: button.pressed,
+                        touched: button.touched,
+                        value: button.value
+                    }
                 });
             }
             
+            // Handle button press events
             if (isPressed && !wasPressed) {
-                this.onButtonPress(handedness, index, button);
+                this.onButtonPress(handedness, index, button, timestamp);
             } else if (!isPressed && wasPressed) {
-                this.onButtonRelease(handedness, index, button);
+                this.onButtonRelease(handedness, index, button, timestamp);
+            }
+            
+            // Handle touch events
+            if (isTouched && !wasTouched) {
+                console.log(`[${timestamp}] ${handedness} Button ${index} TOUCH START`);
+            } else if (!isTouched && wasTouched) {
+                console.log(`[${timestamp}] ${handedness} Button ${index} TOUCH END`);
             }
             
             state.buttons[index] = {
                 pressed: isPressed,
                 touched: isTouched,
-                value: button.value
+                value: currentValue
             };
         });
 
-        // Update axes with more verbose logging
+        // Update axes with detailed logging
         const previousAxes = [...state.axes];
         state.axes = [...gamepad.axes];
         
         // Log significant axis changes
         state.axes.forEach((axis, index) => {
             const prevAxis = previousAxes[index] || 0;
-            if (Math.abs(axis - prevAxis) > 0.05) {
-                console.log(`[${timestamp}] ${handedness} Axis ${index} changed:`, {
-                    from: prevAxis.toFixed(3),
-                    to: axis.toFixed(3),
-                    delta: (axis - prevAxis).toFixed(3)
+            if (Math.abs(axis - prevAxis) > 0.01) { // Lower threshold for more sensitivity
+                console.log(`[${timestamp}] ${handedness} AXIS ${index} MOVED:`, {
+                    from: prevAxis.toFixed(4),
+                    to: axis.toFixed(4),
+                    delta: (axis - prevAxis).toFixed(4),
+                    magnitude: Math.abs(axis).toFixed(4)
                 });
             }
         });
         
+        // Handle thumbstick input
         if (state.axes.length >= 2) {
-            this.onThumbstickMove(handedness, state.axes[0], state.axes[1]);
+            const magnitude = Math.sqrt(state.axes[0] * state.axes[0] + state.axes[1] * state.axes[1]);
+            if (magnitude > 0.05) { // Lower threshold
+                this.onThumbstickMove(handedness, state.axes[0], state.axes[1], timestamp);
+            }
+        }
+        
+        state.lastUpdate = timestamp;
+    }
+
+    updateRawInputDisplay(handedness, gamepad) {
+        const rawInputEl = document.getElementById('raw-input-data');
+        if (rawInputEl) {
+            const displayData = {
+                [handedness]: {
+                    id: gamepad.id,
+                    buttons: gamepad.buttons.map((btn, i) => 
+                        `${i}:${btn.pressed?'P':'_'}${btn.touched?'T':'_'}(${btn.value.toFixed(2)})`
+                    ).join(' '),
+                    axes: gamepad.axes.map((axis, i) => `${i}:${axis.toFixed(2)}`).join(' ')
+                }
+            };
+            
+            // Preserve other hand's data
+            const currentText = rawInputEl.textContent;
+            const otherHand = handedness === 'left' ? 'right' : 'left';
+            
+            let newText = JSON.stringify(displayData, null, 2);
+            if (currentText.includes(otherHand)) {
+                // Try to preserve other hand data (simple approach)
+                newText = `${handedness}: ${JSON.stringify(displayData[handedness])}\n`;
+                if (currentText.includes(otherHand)) {
+                    const lines = currentText.split('\n');
+                    const otherHandLine = lines.find(line => line.includes(otherHand));
+                    if (otherHandLine) {
+                        newText += otherHandLine;
+                    }
+                }
+            }
+            
+            rawInputEl.textContent = newText;
         }
     }
 
-    onButtonPress(handedness, buttonIndex, button) {
-        const timestamp = Date.now();
+    onButtonPress(handedness, buttonIndex, button, timestamp) {
         const buttonName = this.getButtonName(buttonIndex);
         
-        console.log(`[${timestamp}] BUTTON PRESS DETECTED:`, {
-            handedness,
+        console.log(`[${timestamp}] *** BUTTON PRESS CONFIRMED ***`, {
+            handedness: handedness.toUpperCase(),
             buttonIndex,
             buttonName,
-            value: button.value.toFixed(3),
+            value: button.value.toFixed(4),
             pressed: button.pressed,
-            touched: button.touched
+            touched: button.touched,
+            buttonObject: button
+        });
+        
+        // Dispatch debug event with more data
+        document.dispatchEvent(new CustomEvent('debugInput', {
+            detail: { 
+                type: 'button', 
+                handedness, 
+                buttonIndex,
+                buttonName,
+                value: button.value,
+                timestamp,
+                action: 'press'
+            }
+        }));
+        
+        // Handle specific buttons with more detailed logging
+        switch (buttonIndex) {
+            case 0: // Trigger
+                console.log(`[${timestamp}] *** ${handedness.toUpperCase()} TRIGGER ACTIVATED *** - Value: ${button.value.toFixed(4)}`);
+                break;
+            case 1: // Grip
+                console.log(`[${timestamp}] *** ${handedness.toUpperCase()} GRIP ACTIVATED *** - Value: ${button.value.toFixed(4)}`);
+                break;
+            case 2: // Touchpad/Thumbstick press
+                console.log(`[${timestamp}] *** ${handedness.toUpperCase()} THUMBSTICK PRESS *** - Value: ${button.value.toFixed(4)}`);
+                break;
+            case 3: // Menu button
+                console.log(`[${timestamp}] *** ${handedness.toUpperCase()} MENU BUTTON *** - Value: ${button.value.toFixed(4)}`);
+                break;
+            case 4: // A/X button
+                console.log(`[${timestamp}] *** ${handedness.toUpperCase()} A/X BUTTON *** - Value: ${button.value.toFixed(4)}`);
+                this.onColorChangeRequest(handedness, timestamp);
+                break;
+            case 5: // B/Y button
+                console.log(`[${timestamp}] *** ${handedness.toUpperCase()} B/Y BUTTON *** - Value: ${button.value.toFixed(4)}`);
+                break;
+            default:
+                console.log(`[${timestamp}] *** ${handedness.toUpperCase()} UNKNOWN BUTTON ${buttonIndex} *** - Value: ${button.value.toFixed(4)}`);
+        }
+    }
+
+    onButtonRelease(handedness, buttonIndex, button, timestamp) {
+        const buttonName = this.getButtonName(buttonIndex);
+        
+        console.log(`[${timestamp}] BUTTON RELEASE:`, {
+            handedness: handedness.toUpperCase(),
+            buttonIndex,
+            buttonName,
+            value: button.value.toFixed(4)
         });
         
         // Dispatch debug event
@@ -126,66 +284,50 @@ export class VRControllerManager {
                 buttonIndex,
                 buttonName,
                 value: button.value,
+                timestamp,
+                action: 'release'
+            }
+        }));
+    }
+
+    onThumbstickMove(handedness, x, y, timestamp) {
+        const magnitude = Math.sqrt(x * x + y * y);
+        const angle = Math.atan2(y, x) * 180 / Math.PI;
+        
+        console.log(`[${timestamp}] ${handedness.toUpperCase()} THUMBSTICK:`, {
+            x: x.toFixed(4),
+            y: y.toFixed(4),
+            magnitude: magnitude.toFixed(4),
+            angle: angle.toFixed(1) + '°',
+            direction: this.getThumbstickDirection(x, y)
+        });
+        
+        // Dispatch debug event
+        document.dispatchEvent(new CustomEvent('debugInput', {
+            detail: { 
+                type: 'thumbstick', 
+                handedness, 
+                x, y, magnitude, angle,
                 timestamp
             }
         }));
+    }
+
+    getThumbstickDirection(x, y) {
+        const angle = Math.atan2(y, x) * 180 / Math.PI;
+        if (angle > -45 && angle <= 45) return 'Right';
+        if (angle > 45 && angle <= 135) return 'Up';
+        if (angle > 135 || angle <= -135) return 'Left';
+        if (angle > -135 && angle <= -45) return 'Down';
+        return 'Center';
+    }
+
+    onColorChangeRequest(handedness, timestamp) {
+        console.log(`[${timestamp}] *** COLOR CHANGE REQUESTED by ${handedness.toUpperCase()} ***`);
         
-        // Handle specific buttons with verbose logging
-        switch (buttonIndex) {
-            case 0: // Trigger
-                console.log(`[${timestamp}] ${handedness} TRIGGER PRESSED - Value: ${button.value.toFixed(3)}`);
-                break;
-            case 1: // Grip
-                console.log(`[${timestamp}] ${handedness} GRIP PRESSED - Value: ${button.value.toFixed(3)}`);
-                break;
-            case 2: // Touchpad/Thumbstick press
-                console.log(`[${timestamp}] ${handedness} THUMBSTICK PRESS - Value: ${button.value.toFixed(3)}`);
-                break;
-            case 3: // Menu button
-                console.log(`[${timestamp}] ${handedness} MENU BUTTON PRESSED - Value: ${button.value.toFixed(3)}`);
-                break;
-            case 4: // A/X button
-                console.log(`[${timestamp}] ${handedness} A/X BUTTON PRESSED - Value: ${button.value.toFixed(3)}`);
-                this.onColorChangeRequest(handedness);
-                break;
-            case 5: // B/Y button
-                console.log(`[${timestamp}] ${handedness} B/Y BUTTON PRESSED - Value: ${button.value.toFixed(3)}`);
-                break;
-            default:
-                console.log(`[${timestamp}] ${handedness} UNKNOWN BUTTON ${buttonIndex} PRESSED - Value: ${button.value.toFixed(3)}`);
-        }
-    }
-
-    onButtonRelease(handedness, buttonIndex, button) {
-        const timestamp = Date.now();
-        const buttonName = this.getButtonName(buttonIndex);
-        
-        console.log(`[${timestamp}] BUTTON RELEASE DETECTED:`, {
-            handedness,
-            buttonIndex,
-            buttonName,
-            value: button.value.toFixed(3)
-        });
-    }
-
-    onThumbstickMove(handedness, x, y) {
-        // More verbose thumbstick logging
-        const magnitude = Math.sqrt(x * x + y * y);
-        if (magnitude > 0.1) {
-            const timestamp = Date.now();
-            console.log(`[${timestamp}] ${handedness} THUMBSTICK MOVE:`, {
-                x: x.toFixed(3),
-                y: y.toFixed(3),
-                magnitude: magnitude.toFixed(3),
-                angle: (Math.atan2(y, x) * 180 / Math.PI).toFixed(1) + '°'
-            });
-        }
-    }
-
-    onColorChangeRequest(handedness) {
         // Dispatch custom event for color change
         document.dispatchEvent(new CustomEvent('vrColorChange', {
-            detail: { handedness }
+            detail: { handedness, timestamp }
         }));
     }
 
