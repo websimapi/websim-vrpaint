@@ -255,7 +255,7 @@ class VRDemo {
                 if (time % 2000 < 16) { // Every ~2 seconds
                     console.log(`[${Date.now()}] SESSION INPUT SOURCES:`, {
                         count: session.inputSources.length,
-                        sources: session.inputSources.map((source, i) => ({
+                        sources: Array.from(session.inputSources).map((source, i) => ({
                             index: i,
                             handedness: source.handedness,
                             targetRayMode: source.targetRayMode,
