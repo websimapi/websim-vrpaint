@@ -51,6 +51,43 @@ body {
     border: 1px solid #f44336;
 }
 
+#debug-panel {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    z-index: 100;
+    background: rgba(0, 0, 0, 0.9);
+    padding: 15px;
+    border-radius: 8px;
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    min-width: 250px;
+    font-size: 12px;
+}
+
+#debug-panel h3 {
+    margin: 0 0 10px 0;
+    color: #ff6b6b;
+    font-size: 16px;
+}
+
+.debug-section {
+    margin-bottom: 15px;
+}
+
+.debug-section h4 {
+    margin: 0 0 5px 0;
+    color: #4ecdc4;
+    font-size: 14px;
+}
+
+.debug-section div {
+    margin: 2px 0;
+    padding: 2px 5px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 3px;
+}
+
 #controls-info {
     position: absolute;
     bottom: 20px;
@@ -110,3 +147,17 @@ canvas {
     transform: translateY(0) !important;
 }
 
+.status-active {
+    background: rgba(76, 175, 80, 0.3) !important;
+    border: 1px solid #4CAF50;
+}
+
+.status-inactive {
+    background: rgba(158, 158, 158, 0.3) !important;
+    border: 1px solid #9e9e9e;
+}
+
+.button-pressed {
+    background: rgba(255, 107, 107, 0.5) !important;
+    border: 1px solid #ff6b6b;
+}

@@ -32,8 +32,35 @@
         </ul>
     </div>
 
+    <div id="debug-panel">
+        <h3>Debug Status</h3>
+        <div id="debug-content">
+            <div class="debug-section">
+                <h4>WebXR Session</h4>
+                <div id="session-status">Not in VR</div>
+            </div>
+            <div class="debug-section">
+                <h4>Controllers</h4>
+                <div id="controller-status">
+                    <div id="left-controller">Left: Disconnected</div>
+                    <div id="right-controller">Right: Disconnected</div>
+                </div>
+            </div>
+            <div class="debug-section">
+                <h4>Hand Tracking</h4>
+                <div id="hand-status">
+                    <div id="left-hand">Left Hand: Not detected</div>
+                    <div id="right-hand">Right Hand: Not detected</div>
+                </div>
+            </div>
+            <div class="debug-section">
+                <h4>Last Input</h4>
+                <div id="last-input">None</div>
+            </div>
+        </div>
+    </div>
+
     <script type="module" src="main.js"></script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
 </body>
 </html>
-

@@ -63,6 +63,16 @@ export class VRControllerManager {
     onButtonPress(handedness, buttonIndex, button) {
         console.log(`${handedness} controller button ${buttonIndex} pressed (value: ${button.value})`);
         
+        // Dispatch debug event
+        document.dispatchEvent(new CustomEvent('debugInput', {
+            detail: { 
+                type: 'button', 
+                handedness, 
+                buttonIndex, 
+                value: button.value 
+            }
+        }));
+        
         // Handle specific buttons
         switch (buttonIndex) {
             case 0: // Trigger
@@ -111,4 +121,3 @@ export class VRControllerManager {
         return this.gamepadStates.get(handedness);
     }
 }
-

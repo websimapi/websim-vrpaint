@@ -125,6 +125,17 @@ export class InteractiveObjects {
             }
 
             console.log(`Selected object: ${selectedObject.userData.id}`);
+            
+            // Dispatch debug event
+            document.dispatchEvent(new CustomEvent('debugInput', {
+                detail: { 
+                    type: 'select', 
+                    controllerId, 
+                    objectId: selectedObject.userData.id 
+                }
+            }));
+        } else {
+            console.log(`Controller ${controllerId} select start - no object hit`);
         }
     }
 
@@ -181,4 +192,3 @@ export class InteractiveObjects {
         }
     }
 }
-

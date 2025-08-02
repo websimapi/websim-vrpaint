@@ -18,6 +18,10 @@ class VRDemo {
         this.interactiveObjects = null;
         this.handTracking = null;
         
+        // Debug tracking
+        this.debugPanel = new DebugPanel();
+        this.lastInputTime = Date.now();
+        
         this.init();
     }
 
@@ -177,6 +181,17 @@ class VRDemo {
     setupVR() {
         const vrButton = VRButton.createButton(this.renderer);
         document.body.appendChild(vrButton);
+        
+        // Add session event listeners
+        this.renderer.xr.addEventListener('sessionstart', () => {
+            this.debugPanel.updateSessionStatus('VR Session Active');
+            console.log('VR Session Started');
+        });
+        
+        this.renderer.xr.addEventListener('sessionend', () => {
+            this.debugPanel.updateSessionStatus('VR Session Ended');
+            console.log('VR Session Ended');
+        });
     }
 
     checkWebXRSupport() {
@@ -200,6 +215,9 @@ class VRDemo {
 
     render(time, frame) {
         if (frame) {
+            // Update debug panel
+            this.debugPanel.update(frame, this.renderer.xr);
+            
             // Update controller manager
             this.controllerManager.update(frame, this.renderer.xr);
             
@@ -214,6 +232,178 @@ class VRDemo {
     }
 }
 
+// Debug Panel Class
+class DebugPanel {
+    constructor() {
+        this.sessionStatusEl = document.getElementById('session-status');
+        this.leftControllerEl = document.getElementById('left-controller');
+        this.rightControllerEl = document.getElementById('right-controller');
+        this.leftHandEl = document.getElementById('left-hand');
+        this.rightHandEl = document.getElementById('right-hand');
+        this.lastInputEl = document.getElementById('last-input');
+        
+        this.controllerStates = {
+            left: { connected: false, buttons: [] },
+            right: { connected: false, buttons: [] }
+        };
+        
+        this.handStates = {
+            left: { detected: false, pinching: false },
+            right: { detected: false, pinching: false }
+        };
+        
+        this.setupEventListeners();
+    }
+    
+    setupEventListeners() {
+        // Listen for VR events
+        document.addEventListener('vrColorChange', (event) => {
+            this.updateLastInput(`Color change: ${event.detail.handedness}`);
+        });
+    }
+    
+    update(frame, xr) {
+        const session = xr.getSession();
+        if (!session) return;
+        
+        // Update controller states
+        for (const inputSource of session.inputSources) {
+            const handedness = inputSource.handedness;
+            
+            if (inputSource.gamepad) {
+                this.updateControllerState(handedness, inputSource.gamepad);
+            }
+            
+            if (inputSource.hand) {
+                this.updateHandState(handedness, inputSource.hand, frame, xr);
+            }
+        }
+        
+        this.updateDisplay();
+    }
+    
+    updateControllerState(handedness, gamepad) {
+        const state = this.controllerStates[handedness];
+        state.connected = true;
+        
+        // Check buttons
+        state.buttons = gamepad.buttons.map((button, index) => ({
+            index,
+            pressed: button.pressed,
+            value: button.value
+        }));
+        
+        // Log button presses
+        state.buttons.forEach(button => {
+            if (button.pressed) {
+                this.updateLastInput(`${handedness} button ${button.index} pressed (${button.value.toFixed(2)})`);
+            }
+        });
+        
+        // Check thumbstick
+        if (gamepad.axes.length >= 2) {
+            const x = gamepad.axes[0];
+            const y = gamepad.axes[1];
+            if (Math.abs(x) > 0.1 || Math.abs(y) > 0.1) {
+                this.updateLastInput(`${handedness} thumbstick: ${x.toFixed(2)}, ${y.toFixed(2)}`);
+            }
+        }
+    }
+    
+    updateHandState(handedness, hand, frame, xr) {
+        const state = this.handStates[handedness];
+        state.detected = true;
+        
+        // Check for pinch
+        const indexTip = hand.get('index-finger-tip');
+        const thumbTip = hand.get('thumb-tip');
+        
+        if (indexTip && thumbTip) {
+            const refSpace = xr.getReferenceSpace();
+            const indexPose = frame.getJointPose(indexTip, refSpace);
+            const thumbPose = frame.getJointPose(thumbTip, refSpace);
+            
+            if (indexPose && thumbPose) {
+                const indexPos = indexPose.transform.position;
+                const thumbPos = thumbPose.transform.position;
+                
+                const dx = indexPos.x - thumbPos.x;
+                const dy = indexPos.y - thumbPos.y;
+                const dz = indexPos.z - thumbPos.z;
+                const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                
+                const wasPinching = state.pinching;
+                state.pinching = distance < 0.03;
+                
+                if (state.pinching && !wasPinching) {
+                    this.updateLastInput(`${handedness} hand pinch detected`);
+                }
+            }
+        }
+    }
+    
+    updateDisplay() {
+        // Update controller displays
+        this.updateControllerDisplay('left', this.leftControllerEl);
+        this.updateControllerDisplay('right', this.rightControllerEl);
+        
+        // Update hand displays
+        this.updateHandDisplay('left', this.leftHandEl);
+        this.updateHandDisplay('right', this.rightHandEl);
+    }
+    
+    updateControllerDisplay(handedness, element) {
+        const state = this.controllerStates[handedness];
+        
+        if (state.connected) {
+            const pressedButtons = state.buttons.filter(b => b.pressed);
+            const buttonText = pressedButtons.length > 0 ? 
+                ` (${pressedButtons.map(b => `B${b.index}`).join(', ')})` : '';
+            
+            element.textContent = `${handedness}: Connected${buttonText}`;
+            element.className = pressedButtons.length > 0 ? 'button-pressed' : 'status-active';
+        } else {
+            element.textContent = `${handedness}: Disconnected`;
+            element.className = 'status-inactive';
+        }
+        
+        // Reset connection state for next frame
+        this.controllerStates[handedness].connected = false;
+    }
+    
+    updateHandDisplay(handedness, element) {
+        const state = this.handStates[handedness];
+        
+        if (state.detected) {
+            const pinchText = state.pinching ? ' (Pinching)' : '';
+            element.textContent = `${handedness} Hand: Detected${pinchText}`;
+            element.className = state.pinching ? 'button-pressed' : 'status-active';
+        } else {
+            element.textContent = `${handedness} Hand: Not detected`;
+            element.className = 'status-inactive';
+        }
+        
+        // Reset detection state for next frame
+        this.handStates[handedness].detected = false;
+    }
+    
+    updateSessionStatus(status) {
+        this.sessionStatusEl.textContent = status;
+        this.sessionStatusEl.className = status.includes('Active') ? 'status-active' : 'status-inactive';
+    }
+    
+    updateLastInput(input) {
+        this.lastInputEl.textContent = input;
+        this.lastInputEl.className = 'button-pressed';
+        
+        // Clear the highlight after a short delay
+        setTimeout(() => {
+            this.lastInputEl.className = '';
+        }, 1000);
+        
+        console.log('Debug: ' + input);
+    }
+}
+
 // Initialize the demo
 new VRDemo();
-
