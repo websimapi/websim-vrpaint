@@ -102,8 +102,13 @@ export class InteractiveObjects {
         const controller = this.controllerManager.controllers[controllerId];
         if (!controller) return;
 
-        // Perform raycast
-        this.raycaster.setFromXRController(controller.controller);
+        // Perform raycast - fix the raycaster setup
+        const tempMatrix = new THREE.Matrix4();
+        tempMatrix.identity().extractRotation(controller.controller.matrixWorld);
+        
+        this.raycaster.ray.origin.setFromMatrixPosition(controller.controller.matrixWorld);
+        this.raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+        
         const intersects = this.raycaster.intersectObjects(this.objects);
 
         if (intersects.length > 0) {
