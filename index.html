@@ -70,11 +70,44 @@
     <script>
         function copyDebugLog() {
             const debugLog = window.debugLog || ['No debug data available'];
-            navigator.clipboard.writeText(debugLog.join('\n')).then(() => {
-                alert('Debug log copied to clipboard!');
+            const rawInputEl = document.getElementById('raw-input-data');
+            const sessionStatusEl = document.getElementById('session-status');
+            const leftControllerEl = document.getElementById('left-controller');
+            const rightControllerEl = document.getElementById('right-controller');
+            const leftHandEl = document.getElementById('left-hand');
+            const rightHandEl = document.getElementById('right-hand');
+            const lastInputEl = document.getElementById('last-input');
+            
+            // Create comprehensive debug report
+            const timestamp = new Date().toISOString();
+            const debugReport = [
+                `=== WebXR VR Controller Debug Report ===`,
+                `Generated: ${timestamp}`,
+                ``,
+                `=== Current Status ===`,
+                `Session: ${sessionStatusEl ? sessionStatusEl.textContent : 'Unknown'}`,
+                `Left Controller: ${leftControllerEl ? leftControllerEl.textContent : 'Unknown'}`,
+                `Right Controller: ${rightControllerEl ? rightControllerEl.textContent : 'Unknown'}`,
+                `Left Hand: ${leftHandEl ? leftHandEl.textContent : 'Unknown'}`,
+                `Right Hand: ${rightHandEl ? rightHandEl.textContent : 'Unknown'}`,
+                `Last Input: ${lastInputEl ? lastInputEl.textContent : 'None'}`,
+                ``,
+                `=== Raw Input Data ===`,
+                rawInputEl ? rawInputEl.textContent : 'No raw input data available',
+                ``,
+                `=== Debug Log History ===`,
+                ...debugLog,
+                ``,
+                `=== End Report ===`
+            ];
+            
+            const fullReport = debugReport.join('\n');
+            
+            navigator.clipboard.writeText(fullReport).then(() => {
+                alert('Complete debug report copied to clipboard!');
             }).catch(() => {
-                console.log('Debug log:', debugLog.join('\n'));
-                alert('Could not copy to clipboard. Check console for debug log.');
+                console.log('Complete debug report:', fullReport);
+                alert('Could not copy to clipboard. Check console for complete debug report.');
             });
         }
     </script>
