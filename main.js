@@ -18,6 +18,11 @@ class VRDemo {
         this.interactiveObjects = null;
         this.handTracking = null;
         
+        // Movement system
+        this.moveSpeed = 3.0; // units per second
+        this.rotationSpeed = 1.5; // radians per second
+        this.playerGroup = new THREE.Group();
+        
         // Debug tracking
         this.debugPanel = new DebugPanel();
         this.lastInputTime = Date.now();
@@ -32,6 +37,7 @@ class VRDemo {
         this.setupEnvironment();
         this.setupVR();
         this.checkWebXRSupport();
+        this.setupMovementSystem();
         
         // Initialize modules
         this.controllerManager = new VRControllerManager(this.controllers);
@@ -51,6 +57,10 @@ class VRDemo {
             0.01, 
             100
         );
+
+        // Add camera to player group for movement
+        this.playerGroup.add(this.camera);
+        this.scene.add(this.playerGroup);
 
         this.renderer = new THREE.WebGLRenderer({ 
             antialias: true,
@@ -246,7 +256,82 @@ class VRDemo {
         }
     }
 
+    setupMovementSystem() {
+        // Listen for movement events
+        document.addEventListener('vrMovement', (event) => {
+            this.handleMovementInput(event.detail);
+        });
+        
+        // Set initial player position
+        this.playerGroup.position.set(0, 0, 3);
+        this.playerRotation = 0; // Track rotation separately
+        
+        console.log('Movement system initialized');
+    }
+
+    handleMovementInput(detail) {
+        const { handedness, x, y, magnitude } = detail;
+        
+        // Only process significant input
+        if (magnitude < 0.1) return;
+        
+        const timestamp = Date.now();
+        
+        if (handedness === 'left') {
+            // Left stick controls movement
+            console.log(`[${timestamp}] Left stick movement: x=${x.toFixed(2)}, y=${y.toFixed(2)}`);
+            
+            // Forward/backward movement (y-axis)
+            // Side movement (x-axis)
+            this.pendingMovement = { x, y: -y }; // Invert Y for forward/back
+            
+        } else if (handedness === 'right') {
+            // Right stick controls rotation (only x-axis for left/right turning)
+            console.log(`[${timestamp}] Right stick rotation: x=${x.toFixed(2)}`);
+            
+            this.pendingRotation = x;
+        }
+    }
+
+    updateMovement(deltaTime) {
+        const movementState = this.controllerManager.getMovementState();
+        
+        // Handle left stick movement
+        const leftStick = movementState.leftStick;
+        if (Math.abs(leftStick.x) > 0.1 || Math.abs(leftStick.y) > 0.1) {
+            // Calculate movement in world space
+            const moveVector = new THREE.Vector3();
+            
+            // Forward/backward movement (relative to current rotation)
+            const forwardAmount = -leftStick.y * this.moveSpeed * deltaTime;
+            const sideAmount = leftStick.x * this.moveSpeed * deltaTime;
+            
+            // Apply rotation to movement vector
+            moveVector.x = Math.sin(this.playerRotation) * forwardAmount + Math.cos(this.playerRotation) * sideAmount;
+            moveVector.z = Math.cos(this.playerRotation) * forwardAmount - Math.sin(this.playerRotation) * sideAmount;
+            
+            this.playerGroup.position.add(moveVector);
+            
+            console.log(`Movement: forward=${forwardAmount.toFixed(2)}, side=${sideAmount.toFixed(2)}, pos=(${this.playerGroup.position.x.toFixed(2)}, ${this.playerGroup.position.z.toFixed(2)})`);
+        }
+        
+        // Handle right stick rotation
+        const rightStick = movementState.rightStick;
+        if (Math.abs(rightStick.x) > 0.1) {
+            const rotationAmount = rightStick.x * this.rotationSpeed * deltaTime;
+            this.playerRotation += rotationAmount;
+            
+            // Apply rotation to player group
+            this.playerGroup.rotation.y = this.playerRotation;
+            
+            console.log(`Rotation: ${(this.playerRotation * 180 / Math.PI).toFixed(1)}°`);
+        }
+    }
+
     render(time, frame) {
+        const deltaTime = this.lastTime ? (time - this.lastTime) / 1000 : 0;
+        this.lastTime = time;
+        
         if (frame) {
             // More verbose session debugging
             const session = this.renderer.xr.getSession();
@@ -301,6 +386,9 @@ class VRDemo {
             
             // Update hand tracking
             this.handTracking.update(frame, this.renderer.xr, this.interactiveObjects);
+            
+            // Update movement system
+            this.updateMovement(deltaTime);
         }
 
         this.renderer.render(this.scene, this.camera);

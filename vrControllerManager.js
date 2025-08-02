@@ -5,6 +5,10 @@ export class VRControllerManager {
         this.controllers = controllers;
         this.gamepadStates = new Map();
         this.debugRawInput = true; // Enable detailed debugging
+        this.movementState = {
+            leftStick: { x: 0, y: 0 },
+            rightStick: { x: 0, y: 0 }
+        };
     }
 
     update(frame, xr) {
@@ -368,12 +372,32 @@ export class VRControllerManager {
             direction: this.getThumbstickDirection(x, y)
         });
         
+        // Update movement state
+        if (handedness === 'left') {
+            this.movementState.leftStick.x = x;
+            this.movementState.leftStick.y = y;
+        } else if (handedness === 'right') {
+            this.movementState.rightStick.x = x;
+            this.movementState.rightStick.y = y;
+        }
+        
         // Dispatch debug event
         document.dispatchEvent(new CustomEvent('debugInput', {
             detail: { 
                 type: 'thumbstick', 
                 handedness, 
                 x, y, magnitude, angle,
+                timestamp
+            }
+        }));
+        
+        // Dispatch movement event
+        document.dispatchEvent(new CustomEvent('vrMovement', {
+            detail: {
+                handedness,
+                x,
+                y,
+                magnitude,
                 timestamp
             }
         }));
@@ -419,5 +443,9 @@ export class VRControllerManager {
             5: 'B/Y Button'
         };
         return buttonNames[buttonIndex] || `Unknown Button ${buttonIndex}`;
+    }
+
+    getMovementState() {
+        return this.movementState;
     }
 }
