@@ -141,22 +141,55 @@ class VRDemo {
     }
 
     setupControllerEvents(controller, index) {
-        controller.addEventListener('selectstart', () => {
-            console.log(`Controller ${index} trigger pressed`);
+        const timestamp = () => Date.now();
+        
+        controller.addEventListener('selectstart', (event) => {
+            console.log(`[${timestamp()}] CONTROLLER ${index} SELECT START EVENT:`, {
+                controllerId: index,
+                event: event,
+                controller: controller,
+                position: controller.position,
+                quaternion: controller.quaternion
+            });
             this.interactiveObjects.onSelectStart(index);
         });
 
-        controller.addEventListener('selectend', () => {
-            console.log(`Controller ${index} trigger released`);
+        controller.addEventListener('selectend', (event) => {
+            console.log(`[${timestamp()}] CONTROLLER ${index} SELECT END EVENT:`, {
+                controllerId: index,
+                event: event
+            });
             this.interactiveObjects.onSelectEnd(index);
         });
 
-        controller.addEventListener('squeezestart', () => {
-            console.log(`Controller ${index} grip pressed`);
+        controller.addEventListener('squeezestart', (event) => {
+            console.log(`[${timestamp()}] CONTROLLER ${index} SQUEEZE START EVENT:`, {
+                controllerId: index,
+                event: event
+            });
         });
 
-        controller.addEventListener('squeezeend', () => {
-            console.log(`Controller ${index} grip released`);
+        controller.addEventListener('squeezeend', (event) => {
+            console.log(`[${timestamp()}] CONTROLLER ${index} SQUEEZE END EVENT:`, {
+                controllerId: index,
+                event: event
+            });
+        });
+
+        // Add more event listeners for debugging
+        controller.addEventListener('connected', (event) => {
+            console.log(`[${timestamp()}] CONTROLLER ${index} CONNECTED:`, {
+                controllerId: index,
+                event: event,
+                inputSource: event.data
+            });
+        });
+
+        controller.addEventListener('disconnected', (event) => {
+            console.log(`[${timestamp()}] CONTROLLER ${index} DISCONNECTED:`, {
+                controllerId: index,
+                event: event
+            });
         });
     }
 
@@ -215,6 +248,27 @@ class VRDemo {
 
     render(time, frame) {
         if (frame) {
+            // More verbose session debugging
+            const session = this.renderer.xr.getSession();
+            if (session) {
+                // Log input sources periodically
+                if (time % 2000 < 16) { // Every ~2 seconds
+                    console.log(`[${Date.now()}] SESSION INPUT SOURCES:`, {
+                        count: session.inputSources.length,
+                        sources: session.inputSources.map((source, i) => ({
+                            index: i,
+                            handedness: source.handedness,
+                            targetRayMode: source.targetRayMode,
+                            hasGamepad: !!source.gamepad,
+                            hasHand: !!source.hand,
+                            gamepadId: source.gamepad?.id,
+                            buttonCount: source.gamepad?.buttons.length,
+                            axisCount: source.gamepad?.axes.length
+                        }))
+                    });
+                }
+            }
+            
             // Update debug panel
             this.debugPanel.update(frame, this.renderer.xr);
             
@@ -393,7 +447,10 @@ class DebugPanel {
     }
     
     updateLastInput(input) {
-        this.lastInputEl.textContent = input;
+        const timestamp = Date.now();
+        const timestampedInput = `[${timestamp}] ${input}`;
+        
+        this.lastInputEl.textContent = timestampedInput;
         this.lastInputEl.className = 'button-pressed';
         
         // Clear the highlight after a short delay
@@ -401,7 +458,19 @@ class DebugPanel {
             this.lastInputEl.className = '';
         }, 1000);
         
-        console.log('Debug: ' + input);
+        console.log('DEBUG PANEL: ' + timestampedInput);
+        
+        // Also log to a debug array for easy copying
+        if (!window.debugLog) window.debugLog = [];
+        window.debugLog.push(timestampedInput);
+        
+        // Keep only last 50 entries
+        if (window.debugLog.length > 50) {
+            window.debugLog = window.debugLog.slice(-50);
+        }
+        
+        // Make it easy to copy all debug info
+        console.log('COPY DEBUG LOG:', window.debugLog.join('\n'));
     }
 }
 

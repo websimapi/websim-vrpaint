@@ -34,6 +34,7 @@
 
     <div id="debug-panel">
         <h3>Debug Status</h3>
+        <button onclick="copyDebugLog()" style="margin-bottom: 10px; padding: 5px 10px; background: #4ecdc4; border: none; border-radius: 3px; color: white; cursor: pointer;">Copy Debug Log</button>
         <div id="debug-content">
             <div class="debug-section">
                 <h4>WebXR Session</h4>
@@ -57,10 +58,26 @@
                 <h4>Last Input</h4>
                 <div id="last-input">None</div>
             </div>
+            <div class="debug-section">
+                <h4>Raw Input Data</h4>
+                <div id="raw-input-data" style="font-family: monospace; font-size: 10px; max-height: 100px; overflow-y: auto;">No data</div>
+            </div>
         </div>
     </div>
 
     <script type="module" src="main.js"></script>
+
+    <script>
+        function copyDebugLog() {
+            const debugLog = window.debugLog || ['No debug data available'];
+            navigator.clipboard.writeText(debugLog.join('\n')).then(() => {
+                alert('Debug log copied to clipboard!');
+            }).catch(() => {
+                console.log('Debug log:', debugLog.join('\n'));
+                alert('Could not copy to clipboard. Check console for debug log.');
+            });
+        }
+    </script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
 </body>
 </html>
