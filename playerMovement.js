@@ -12,8 +12,10 @@ export class PlayerMovement {
         this.velocity = new THREE.Vector3();
         this.isVRActive = false;
         
-        // Store base reference space for movement
+        // VR reference space handling
         this.baseReferenceSpace = null;
+        this.currentReferenceSpace = null;
+        this.playerPosition = new THREE.Vector3(0, 0, 0);
         
         this.setupEventListeners();
         
@@ -25,12 +27,15 @@ export class PlayerMovement {
         this.renderer.xr.addEventListener('sessionstart', () => {
             this.isVRActive = true;
             this.baseReferenceSpace = this.renderer.xr.getReferenceSpace();
+            this.currentReferenceSpace = this.baseReferenceSpace;
+            this.playerPosition.set(0, 0, 0);
             console.log('PlayerMovement: VR session started, movement enabled');
         });
         
         this.renderer.xr.addEventListener('sessionend', () => {
             this.isVRActive = false;
             this.velocity.set(0, 0, 0);
+            this.playerPosition.set(0, 0, 0);
             console.log('PlayerMovement: VR session ended, movement disabled');
         });
     }
@@ -54,17 +59,20 @@ export class PlayerMovement {
             return;
         }
         
+        // Get the VR camera for direction calculation
+        const vrCamera = this.renderer.xr.getCamera();
+        
         // Calculate movement direction based on camera orientation
         const cameraDirection = new THREE.Vector3();
-        this.camera.getWorldDirection(cameraDirection);
+        vrCamera.getWorldDirection(cameraDirection);
         
         // Create right vector (perpendicular to forward)
         const rightVector = new THREE.Vector3();
-        rightVector.crossVectors(cameraDirection, this.camera.up).normalize();
+        rightVector.crossVectors(cameraDirection, vrCamera.up).normalize();
         
         // Create forward vector (parallel to ground)
         const forwardVector = new THREE.Vector3();
-        forwardVector.crossVectors(this.camera.up, rightVector).normalize();
+        forwardVector.crossVectors(vrCamera.up, rightVector).normalize();
         
         // Calculate movement vector
         const moveVector = new THREE.Vector3();
@@ -74,9 +82,12 @@ export class PlayerMovement {
         // Apply speed and time
         this.velocity.copy(moveVector).multiplyScalar(this.moveSpeed * stickMagnitude);
         
-        // Apply movement to camera position
+        // Apply movement to player position
         const movement = this.velocity.clone().multiplyScalar(deltaTime);
-        this.camera.position.add(movement);
+        this.playerPosition.add(movement);
+        
+        // Update the reference space with the new offset
+        this.updateVRReferenceSpace();
         
         // Log movement for debugging
         if (stickMagnitude > this.deadzone) {
@@ -89,12 +100,39 @@ export class PlayerMovement {
                     y: this.velocity.y.toFixed(3),
                     z: this.velocity.z.toFixed(3)
                 },
-                cameraPosition: {
-                    x: this.camera.position.x.toFixed(3),
-                    y: this.camera.position.y.toFixed(3),
-                    z: this.camera.position.z.toFixed(3)
+                playerPosition: {
+                    x: this.playerPosition.x.toFixed(3),
+                    y: this.playerPosition.y.toFixed(3),
+                    z: this.playerPosition.z.toFixed(3)
                 }
             });
+        }
+    }
+    
+    updateVRReferenceSpace() {
+        if (!this.baseReferenceSpace) return;
+        
+        // Create a transform matrix for the player offset
+        const offsetTransform = new XRRigidTransform({
+            x: this.playerPosition.x,
+            y: this.playerPosition.y,
+            z: this.playerPosition.z
+        });
+        
+        // Create a new reference space with the offset
+        try {
+            this.currentReferenceSpace = this.baseReferenceSpace.getOffsetReferenceSpace(offsetTransform);
+            
+            // Update the renderer's reference space
+            this.renderer.xr.setReferenceSpace(this.currentReferenceSpace);
+            
+            console.log('PlayerMovement: Updated VR reference space with offset:', {
+                x: this.playerPosition.x.toFixed(3),
+                y: this.playerPosition.y.toFixed(3),
+                z: this.playerPosition.z.toFixed(3)
+            });
+        } catch (error) {
+            console.error('PlayerMovement: Error updating reference space:', error);
         }
     }
     
