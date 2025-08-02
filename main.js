@@ -5,6 +5,7 @@ import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
 import { VRControllerManager } from './vrControllerManager.js';
 import { InteractiveObjects } from './interactiveObjects.js';
 import { HandTracking } from './handTracking.js';
+import { PlayerMovement } from './playerMovement.js';
 
 class VRDemo {
     constructor() {
@@ -17,6 +18,9 @@ class VRDemo {
         this.controllerManager = null;
         this.interactiveObjects = null;
         this.handTracking = null;
+        
+        // Add player movement
+        this.playerMovement = null;
         
         // Debug tracking
         this.debugPanel = new DebugPanel();
@@ -37,6 +41,12 @@ class VRDemo {
         this.controllerManager = new VRControllerManager(this.controllers);
         this.interactiveObjects = new InteractiveObjects(this.scene, this.controllerManager);
         this.handTracking = new HandTracking();
+        
+        // Initialize player movement
+        this.playerMovement = new PlayerMovement(this.camera, this.renderer);
+        
+        // Store last time for delta calculation
+        this.lastTime = 0;
         
         this.renderer.setAnimationLoop((time, frame) => this.render(time, frame));
     }
@@ -247,6 +257,10 @@ class VRDemo {
     }
 
     render(time, frame) {
+        // Calculate delta time
+        const deltaTime = this.lastTime ? (time - this.lastTime) / 1000 : 0;
+        this.lastTime = time;
+        
         if (frame) {
             // More verbose session debugging
             const session = this.renderer.xr.getSession();
@@ -295,6 +309,9 @@ class VRDemo {
             
             // Update controller manager
             this.controllerManager.update(frame, this.renderer.xr);
+            
+            // Update player movement
+            this.playerMovement.update(deltaTime, this.controllerManager);
             
             // Update interactive objects
             this.interactiveObjects.update(time);

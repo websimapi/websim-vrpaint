@@ -508,6 +508,18 @@ export class VRControllerManager {
                 timestamp
             }
         }));
+        
+        // Trigger player movement event for immediate response
+        if (handedness === 'left' && magnitude > 0.1) {
+            document.dispatchEvent(new CustomEvent('playerMovement', {
+                detail: {
+                    handedness,
+                    movementVector,
+                    magnitude,
+                    timestamp
+                }
+            }));
+        }
     }
 
     getThumbstickDirection(x, y) {
