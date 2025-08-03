@@ -16,6 +16,10 @@ export class HandTracking {
         this.grabObjects = new Map(); // Objects being grabbed
         this.swingForces = new Map(); // Forces applied during swinging
         this.climbGrabbed = new Map(); // Whether hand is grabbing for climbing
+        
+        // Collision detection for grabbing
+        this.raycaster = new THREE.Raycaster();
+        this.maxGrabDistance = 0.8; // Maximum distance to grab objects
     }
 
     update(frame, xr, interactiveObjects) {
@@ -120,25 +124,75 @@ export class HandTracking {
     }
 
     findNearestGrabbable(handPosition, interactiveObjects) {
-        const grabRadius = 0.8; // Increased grab radius for easier interaction
+        const grabRadius = 0.6; // Reduced from 0.8 for more precise grabbing
         let nearest = null;
         let nearestDistance = grabRadius;
         
-        // Check interactive objects
+        // Check interactive objects with better validation
         interactiveObjects.objects.forEach(obj => {
+            // Only consider objects that are actually swingable/climbable
+            if (!obj.userData.swingable && !obj.userData.climbable) return;
+            
             const distance = handPosition.distanceTo(obj.position);
             if (distance < nearestDistance) {
-                nearest = { type: 'object', object: obj, distance };
-                nearestDistance = distance;
+                // Use raycasting to ensure clear line of sight to object
+                this.raycaster.set(handPosition, obj.position.clone().sub(handPosition).normalize());
+                const intersects = this.raycaster.intersectObject(obj);
+                
+                if (intersects.length > 0) {
+                    nearest = { type: 'object', object: obj, distance, point: intersects[0].point };
+                    nearestDistance = distance;
+                }
             }
         });
         
-        // Check for floor/walls for climbing (simplified - check Y position)
-        if (handPosition.y < 2.5 && handPosition.y > -0.5) {
-            const floorDistance = Math.abs(handPosition.y);
-            if (floorDistance < nearestDistance) {
-                nearest = { type: 'surface', position: handPosition.clone(), distance: floorDistance };
-                nearestDistance = floorDistance;
+        // Check for climbable scene geometry
+        const scene = interactiveObjects.scene;
+        if (scene) {
+            // Cast rays in multiple directions to find climbable surfaces
+            const directions = [
+                new THREE.Vector3(0, 0, 1),   // Forward
+                new THREE.Vector3(0, 0, -1),  // Backward
+                new THREE.Vector3(1, 0, 0),   // Right
+                new THREE.Vector3(-1, 0, 0),  // Left
+                new THREE.Vector3(0, -1, 0)   // Down
+            ];
+            
+            for (let direction of directions) {
+                this.raycaster.set(handPosition, direction);
+                const intersects = this.raycaster.intersectObjects(scene.children, true);
+                
+                for (let intersect of intersects) {
+                    const obj = intersect.object;
+                    const distance = intersect.distance;
+                    
+                    // Check if object is marked as climbable and within range
+                    if (distance < nearestDistance && distance < grabRadius && 
+                        (obj.userData.climbable || obj.userData.type === 'wall' || 
+                         obj.userData.type === 'hold' || obj.userData.type === 'platform')) {
+                        
+                        nearest = { 
+                            type: 'surface', 
+                            object: obj,
+                            point: intersect.point,
+                            normal: intersect.face?.normal || new THREE.Vector3(0, 1, 0),
+                            distance 
+                        };
+                        nearestDistance = distance;
+                    }
+                }
+            }
+        }
+        
+        // Check for floor/ground within reasonable reach (for push-off)
+        if (handPosition.y > -0.5 && handPosition.y < 2.0) {
+            const floorDistance = Math.abs(handPosition.y - 0); // Assuming ground at y=0
+            if (floorDistance < nearestDistance && floorDistance < grabRadius * 0.7) {
+                nearest = { 
+                    type: 'surface', 
+                    position: new THREE.Vector3(handPosition.x, 0, handPosition.z), 
+                    distance: floorDistance 
+                };
             }
         }
         
@@ -151,14 +205,15 @@ export class HandTracking {
         this.swingForces.set(handedness, new THREE.Vector3());
         
         if (grabbable.type === 'object') {
-            console.log(`${handedness} hand grabbed object for swinging`);
+            console.log(`${handedness} hand grabbed ${grabbable.object.userData.type || 'object'} for swinging`);
             
-            // Dispatch swing start event
+            // Dispatch swing start event with enhanced data
             document.dispatchEvent(new CustomEvent('swingStart', {
                 detail: { 
                     handedness, 
                     position: handPosition.clone(),
                     object: grabbable.object,
+                    grabPoint: grabbable.point || grabbable.object.position,
                     timestamp: Date.now()
                 }
             }));
@@ -171,6 +226,9 @@ export class HandTracking {
                 detail: { 
                     handedness, 
                     position: handPosition.clone(),
+                    surface: grabbable.object,
+                    grabPoint: grabbable.point || grabbable.position,
+                    normal: grabbable.normal,
                     timestamp: Date.now()
                 }
             }));
@@ -201,6 +259,24 @@ export class HandTracking {
         
         if (!grabStartPos || !grabbable) return;
         
+        // Validate grab is still possible (hand hasn't moved too far from grab point)
+        let grabPoint = grabStartPos;
+        if (grabbable.point) {
+            grabPoint = grabbable.point;
+        } else if (grabbable.object) {
+            grabPoint = grabbable.object.position;
+        } else if (grabbable.position) {
+            grabPoint = grabbable.position;
+        }
+        
+        const distanceFromGrabPoint = currentHandPosition.distanceTo(grabPoint);
+        if (distanceFromGrabPoint > this.maxGrabDistance) {
+            // Hand moved too far, end grab
+            console.log(`${handedness} hand moved too far from grab point, ending grab`);
+            this.endGorillaTagGrab(handedness);
+            return;
+        }
+        
         // Calculate movement delta since grab started
         const movementDelta = new THREE.Vector3().subVectors(currentHandPosition, grabStartPos);
         
@@ -208,27 +284,36 @@ export class HandTracking {
             // Swinging mechanics - calculate swing force based on hand movement
             const swingForce = new THREE.Vector3()
                 .copy(movementDelta)
-                .multiplyScalar(-8.0) // Swing force multiplier
-                .add(velocity.clone().multiplyScalar(2.0)); // Add velocity component
+                .multiplyScalar(-6.0) // Reduced from -8.0 for better control
+                .add(velocity.clone().multiplyScalar(1.5)); // Reduced velocity component
             
             this.swingForces.set(handedness, swingForce);
             
-            // Dispatch swing update
+            // Dispatch swing update with validation
             document.dispatchEvent(new CustomEvent('swingUpdate', {
                 detail: { 
                     handedness, 
                     force: swingForce.clone(),
                     position: currentHandPosition.clone(),
+                    object: grabbable.object,
+                    distanceFromGrab: distanceFromGrabPoint,
                     timestamp: Date.now()
                 }
             }));
             
-        } else if (grabbable.type === 'surface' || grabbable.type === 'air') {
-            // Climbing/push-off mechanics
+        } else if (grabbable.type === 'surface') {
+            // Climbing mechanics with surface validation
             const climbForce = new THREE.Vector3()
                 .copy(movementDelta)
-                .multiplyScalar(-6.0) // Climb force multiplier
-                .add(velocity.clone().multiplyScalar(1.5));
+                .multiplyScalar(-4.0) // Reduced from -6.0 for better climbing control
+                .add(velocity.clone().multiplyScalar(1.0));
+            
+            // Limit climbing force based on surface normal if available
+            if (grabbable.normal) {
+                // Project force along surface normal for more realistic climbing
+                const normalForce = climbForce.clone().projectOnVector(grabbable.normal);
+                climbForce.sub(normalForce.multiplyScalar(0.5)); // Reduce force perpendicular to surface
+            }
             
             this.swingForces.set(handedness, climbForce);
             
@@ -238,7 +323,9 @@ export class HandTracking {
                     handedness, 
                     force: climbForce.clone(),
                     position: currentHandPosition.clone(),
-                    isClimbing: grabbable.type === 'surface',
+                    surface: grabbable.object,
+                    isClimbing: true,
+                    distanceFromGrab: distanceFromGrabPoint,
                     timestamp: Date.now()
                 }
             }));
