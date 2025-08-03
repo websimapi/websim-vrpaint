@@ -14,11 +14,11 @@ export class SceneManager {
     setupScene() {
         this.scene = new THREE.Scene();
         
-        // Simplified background
-        this.scene.background = new THREE.Color(0x202020);
+        // Remove dark background that creates black box effect
+        // this.scene.background = new THREE.Color(0x202020);
         
-        // Add fog for depth perception
-        this.scene.fog = new THREE.Fog(0x202020, 20, 100);
+        // Remove initial fog setup since it's handled in setupEnvironment
+        // this.scene.fog = new THREE.Fog(0x202020, 20, 100);
 
         this.camera = new THREE.PerspectiveCamera(
             70, 
@@ -67,9 +67,11 @@ export class SceneManager {
     }
 
     setupEnvironment() {
-        // Simplified background
-        this.scene.background = new THREE.Color(0x202020);
-        this.scene.fog = new THREE.Fog(0x202020, 20, 100);
+        // Remove solid background - use transparent for open feeling in VR
+        this.scene.background = null;
+        
+        // Lighter, less dense fog for better visibility
+        this.scene.fog = new THREE.Fog(0x808080, 50, 200);
     }
 
     setupControllers(onControllerEvent) {
