@@ -33,9 +33,6 @@ class VRDemo {
             this.handleControllerEvent(eventType, index, event);
         });
         
-        // Check for WebXR support first to determine UI and controls
-        this.checkWebXRSupport();
-        
         // Initialize other modules
         this.controllerManager = new VRControllerManager(this.sceneManager.getControllers());
         this.interactiveObjects = new InteractiveObjects(this.sceneManager.getScene(), this.controllerManager);
@@ -55,6 +52,9 @@ class VRDemo {
         
         // Make hand tracker globally accessible for drawing
         window.handTracker = this.handTracking;
+        
+        // Check for WebXR support to conditionally show VR UI
+        this.checkWebXRSupport();
         
         this.sceneManager.getRenderer().setAnimationLoop((time, frame) => this.render(time, frame));
     }
@@ -96,6 +96,9 @@ class VRDemo {
     checkWebXRSupport() {
         const statusEl = document.getElementById('status');
         
+        // Always setup desktop controls.
+        this.multiplayerManager.setupDesktopControls();
+
         if ('xr' in navigator) {
             navigator.xr.isSessionSupported('immersive-vr').then((supported) => {
                 if (supported) {
@@ -103,17 +106,16 @@ class VRDemo {
                     statusEl.className = 'supported';
                     // VR is supported, remove desktop-only class to show UI
                     document.body.classList.remove('desktop-only');
-                    // Setup VR button and desktop controls for VR-capable users
+                    // Setup VR button for VR-capable users
                     this.setupVR();
-                    this.multiplayerManager.setupDesktopControls();
                 } else {
-                    statusEl.textContent = 'WebXR VR not supported';
+                    statusEl.textContent = 'WebXR VR not supported. Desktop mode enabled.';
                     statusEl.className = 'not-supported';
                     // Keep desktop-only class, UI remains hidden
                 }
             });
         } else {
-            statusEl.textContent = 'WebXR not available';
+            statusEl.textContent = 'WebXR not available. Desktop mode enabled.';
             statusEl.className = 'not-supported';
             // Keep desktop-only class, UI remains hidden
         }

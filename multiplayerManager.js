@@ -6,7 +6,7 @@ export class MultiplayerManager {
         this.room = null;
         this.playerAvatars = new Map();
         this.isVRMode = false;
-        this.localPlayerPosition = { x: 0, y: 1.6, z: 0 };
+        this.localPlayerPosition = { x: 0, y: 1.6, z: 5 };
         this.localPlayerRotation = { x: 0, y: 0, z: 0 };
         this.desktopControls = {
             mouseDown: false,
