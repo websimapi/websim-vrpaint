@@ -26,6 +26,9 @@ class VRDemo {
     }
 
     async init() {
+        // Hide debug and controls UI for desktop users by default
+        this.setupDesktopUI();
+        
         // Initialize scene manager
         this.sceneManager = new SceneManager();
         this.sceneManager.setupScene();
@@ -60,6 +63,24 @@ class VRDemo {
         window.handTracker = this.handTracking;
         
         this.sceneManager.getRenderer().setAnimationLoop((time, frame) => this.render(time, frame));
+    }
+
+    setupDesktopUI() {
+        // Hide debug and controls panels for desktop spectators
+        const debugPanel = document.getElementById('debug-panel');
+        const controlsInfo = document.getElementById('controls-info');
+        const infoPanel = document.getElementById('info');
+        
+        if (debugPanel) debugPanel.classList.add('hidden');
+        if (controlsInfo) controlsInfo.classList.add('hidden');
+        if (infoPanel) {
+            infoPanel.classList.add('desktop-mode');
+            // Simplify the info text for desktop spectators
+            const title = infoPanel.querySelector('h1');
+            const description = infoPanel.querySelector('p');
+            if (title) title.textContent = 'VR Multiplayer Paint - Spectator View';
+            if (description) description.textContent = 'Watch VR users create art in real-time!';
+        }
     }
 
     setupDesktopControls() {
@@ -110,12 +131,44 @@ class VRDemo {
         
         // Add session event listeners
         this.sceneManager.getRenderer().xr.addEventListener('sessionstart', () => {
+            // Show debug panels when entering VR
+            const debugPanel = document.getElementById('debug-panel');
+            const controlsInfo = document.getElementById('controls-info');
+            const infoPanel = document.getElementById('info');
+            
+            if (debugPanel) debugPanel.classList.remove('hidden');
+            if (controlsInfo) controlsInfo.classList.remove('hidden');
+            if (infoPanel) {
+                infoPanel.classList.remove('desktop-mode');
+                // Restore original VR text
+                const title = infoPanel.querySelector('h1');
+                const description = infoPanel.querySelector('p');
+                if (title) title.textContent = 'WebXR VR Multiplayer Paint';
+                if (description) description.textContent = 'Enter VR or use mouse/touch to paint with others!';
+            }
+            
             this.debugPanel.updateSessionStatus('VR Session Active');
             this.multiplayerManager.updateVRMode(true);
             console.log('VR Session Started');
         });
         
         this.sceneManager.getRenderer().xr.addEventListener('sessionend', () => {
+            // Hide debug panels when exiting VR
+            const debugPanel = document.getElementById('debug-panel');
+            const controlsInfo = document.getElementById('controls-info');
+            const infoPanel = document.getElementById('info');
+            
+            if (debugPanel) debugPanel.classList.add('hidden');
+            if (controlsInfo) controlsInfo.classList.add('hidden');
+            if (infoPanel) {
+                infoPanel.classList.add('desktop-mode');
+                // Restore spectator text
+                const title = infoPanel.querySelector('h1');
+                const description = infoPanel.querySelector('p');
+                if (title) title.textContent = 'VR Multiplayer Paint - Spectator View';
+                if (description) description.textContent = 'Watch VR users create art in real-time!';
+            }
+            
             this.debugPanel.updateSessionStatus('VR Session Ended');
             this.multiplayerManager.updateVRMode(false);
             console.log('VR Session Ended');
