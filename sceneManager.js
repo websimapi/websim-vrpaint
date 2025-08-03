@@ -14,8 +14,8 @@ export class SceneManager {
     setupScene() {
         this.scene = new THREE.Scene();
         
-        // Simplest possible background - just solid black
-        this.scene.background = new THREE.Color(0x202020);
+        // Set a more neutral background color for better visibility
+        this.scene.background = new THREE.Color(0x404040);
 
         this.camera = new THREE.PerspectiveCamera(
             70, 
@@ -23,6 +23,9 @@ export class SceneManager {
             0.1, // Standard near plane
             100 // Reduced far plane
         );
+
+        // Position camera for better desktop view
+        this.camera.position.set(0, 1.6, 3);
 
         // Minimal renderer settings to prevent artifacts
         this.renderer = new THREE.WebGLRenderer({ 
@@ -38,6 +41,13 @@ export class SceneManager {
         this.renderer.shadowMap.enabled = false;
         this.renderer.autoClear = true;
         
+        // Ensure canvas styling
+        this.renderer.domElement.style.display = 'block';
+        this.renderer.domElement.style.position = 'fixed';
+        this.renderer.domElement.style.top = '0';
+        this.renderer.domElement.style.left = '0';
+        this.renderer.domElement.style.zIndex = '1';
+        
         document.body.appendChild(this.renderer.domElement);
     }
 
@@ -48,8 +58,8 @@ export class SceneManager {
     }
 
     setupEnvironment() {
-        // Just set background color - no other environment
-        this.scene.background = new THREE.Color(0x202020);
+        // Set background color - darker gray for better contrast
+        this.scene.background = new THREE.Color(0x404040);
     }
 
     setupControllers(onControllerEvent) {

@@ -111,13 +111,29 @@ class VRDemo {
                 } else {
                     statusEl.textContent = 'WebXR VR not supported. Desktop mode enabled.';
                     statusEl.className = 'not-supported';
-                    // Keep desktop-only class, UI remains hidden
+                    // Keep desktop-only class, UI remains hidden, but ensure canvas is visible
+                    this.ensureCanvasVisible();
                 }
             });
         } else {
             statusEl.textContent = 'WebXR not available. Desktop mode enabled.';
             statusEl.className = 'not-supported';
-            // Keep desktop-only class, UI remains hidden
+            // Keep desktop-only class, UI remains hidden, but ensure canvas is visible
+            this.ensureCanvasVisible();
+        }
+    }
+
+    ensureCanvasVisible() {
+        // Make sure the canvas is visible for desktop users
+        const canvas = this.sceneManager.getRenderer().domElement;
+        if (canvas) {
+            canvas.style.display = 'block';
+            canvas.style.position = 'fixed';
+            canvas.style.top = '0';
+            canvas.style.left = '0';
+            canvas.style.width = '100vw';
+            canvas.style.height = '100vh';
+            canvas.style.zIndex = '1';
         }
     }
 

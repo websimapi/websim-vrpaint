@@ -119,6 +119,12 @@ body {
 
 canvas {
     display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 1;
 }
 
 /* VR Button styling */
@@ -168,4 +174,10 @@ canvas {
 .desktop-only #debug-panel,
 .desktop-only #VRButton {
     display: none;
+}
+
+/* Ensure canvas is visible for desktop users */
+.desktop-only canvas {
+    display: block;
+    background: transparent;
 }
