@@ -13,6 +13,7 @@ export class MultiplayerManager {
             mousePosition: { x: 0, y: 0 },
             drawing: false
         };
+        this.currentDesktopColor = 0xff0000; // Default red for desktop drawing
         
         this.setupDesktopControls();
     }
@@ -129,6 +130,24 @@ export class MultiplayerManager {
                 this.endDesktopDrawing();
             }
         });
+
+        // Add color change controls for desktop
+        document.addEventListener('keydown', (event) => {
+            if (!this.isVRMode) {
+                // Number keys 1-9 for different colors
+                if (event.key >= '1' && event.key <= '9') {
+                    const colors = [
+                        0xff0000, 0x00ff00, 0x0000ff, 0xffff00, 
+                        0xff00ff, 0x00ffff, 0xff8000, 0x8000ff, 0x000000
+                    ];
+                    const colorIndex = parseInt(event.key) - 1;
+                    if (colors[colorIndex] !== undefined) {
+                        this.currentDesktopColor = colors[colorIndex];
+                        console.log(`Desktop color changed to: #${colors[colorIndex].toString(16).padStart(6, '0')}`);
+                    }
+                }
+            }
+        });
     }
 
     updateMousePosition(event) {
@@ -149,9 +168,17 @@ export class MultiplayerManager {
         const raycaster = new THREE.Raycaster();
         raycaster.setFromCamera(this.desktopControls.mousePosition, this.camera);
         
-        // Cast ray forward from camera
+        // Cast ray forward from camera to a drawing plane
+        const drawingPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0.5); // Plane at z = -0.5
+        const intersectionPoint = new THREE.Vector3();
+        
+        if (raycaster.ray.intersectPlane(drawingPlane, intersectionPoint)) {
+            return intersectionPoint;
+        }
+        
+        // Fallback: draw at fixed distance from camera
         const direction = raycaster.ray.direction.clone();
-        const distance = 2; // Draw 2 meters in front of camera
+        const distance = 1.5; // Draw 1.5 meters in front of camera
         const worldPos = this.camera.position.clone().add(direction.multiplyScalar(distance));
         
         return worldPos;
@@ -160,13 +187,16 @@ export class MultiplayerManager {
     startDesktopDrawing() {
         const position = this.getDesktopDrawingPosition();
         const strokeId = `${this.room.clientId}_${Date.now()}`;
+        const color = this.currentDesktopColor || 0xff0000;
+        
+        console.log('Desktop drawing started at:', position);
         
         // Broadcast stroke start
         this.room.send({
             type: "strokeStart",
             strokeId,
             position: { x: position.x, y: position.y, z: position.z },
-            color: 0xff0000,
+            color: color,
             clientId: this.room.clientId,
             username: this.room.peers[this.room.clientId]?.username || 'Unknown'
         });
@@ -174,7 +204,8 @@ export class MultiplayerManager {
         // Update local presence
         this.room.updatePresence({
             drawing: true,
-            currentStroke: strokeId
+            currentStroke: strokeId,
+            drawingColor: color
         });
     }
 

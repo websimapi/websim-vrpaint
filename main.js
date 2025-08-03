@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { VRControllerManager } from './vrControllerManager.js';
 import { InteractiveObjects } from './interactiveObjects.js';
 import { HandTracking } from './handTracking.js';
@@ -15,6 +16,7 @@ class VRDemo {
         this.handTracking = null;
         this.debugPanel = null;
         this.multiplayerManager = null;
+        this.orbitControls = null;
         
         // Debug tracking
         this.lastInputTime = Date.now();
@@ -34,6 +36,7 @@ class VRDemo {
         });
         
         this.setupVR();
+        this.setupDesktopControls();
         this.checkWebXRSupport();
         
         // Initialize other modules
@@ -57,6 +60,32 @@ class VRDemo {
         window.handTracker = this.handTracking;
         
         this.sceneManager.getRenderer().setAnimationLoop((time, frame) => this.render(time, frame));
+    }
+
+    setupDesktopControls() {
+        // Position camera for better desktop viewing
+        const camera = this.sceneManager.getCamera();
+        camera.position.set(0, 1.6, 1.0);
+        camera.lookAt(0, 1.0, -0.3);
+
+        // Add orbit controls for desktop users
+        this.orbitControls = new OrbitControls(camera, this.sceneManager.getRenderer().domElement);
+        this.orbitControls.target.set(0, 1.0, -0.3); // Look at palette/brush area
+        this.orbitControls.enableDamping = true;
+        this.orbitControls.dampingFactor = 0.05;
+        this.orbitControls.minDistance = 0.5;
+        this.orbitControls.maxDistance = 5.0;
+        this.orbitControls.maxPolarAngle = Math.PI * 0.75; // Prevent going too low
+        this.orbitControls.update();
+
+        // Disable controls when in VR
+        this.sceneManager.getRenderer().xr.addEventListener('sessionstart', () => {
+            this.orbitControls.enabled = false;
+        });
+        
+        this.sceneManager.getRenderer().xr.addEventListener('sessionend', () => {
+            this.orbitControls.enabled = true;
+        });
     }
 
     handleControllerEvent(eventType, index, event) {
@@ -116,6 +145,11 @@ class VRDemo {
         // Calculate delta time
         const deltaTime = this.lastFrameTime > 0 ? (time - this.lastFrameTime) / 1000 : 0;
         this.lastFrameTime = time;
+
+        // Update orbit controls in desktop mode
+        if (this.orbitControls && this.orbitControls.enabled) {
+            this.orbitControls.update();
+        }
 
         if (frame) {
             // Update debug panel
