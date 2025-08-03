@@ -11,7 +11,7 @@ export class HandTracking {
         // Hand tracking data for multiplayer - increased frequency
         this.handJointData = new Map(); // Store joint positions for each hand
         this.lastHandUpdate = 0;
-        this.handUpdateInterval = 30; // Update every 30ms (33fps, was 50ms)
+        this.handUpdateInterval = 16; // Update every 16ms (~60fps, was 30ms)
     }
 
     update(frame, xr, interactiveObjects) {
@@ -67,17 +67,15 @@ export class HandTracking {
         if (now - this.lastHandUpdate < this.handUpdateInterval) return;
         
         const refSpace = xr.getReferenceSpace();
+        
+        // Expanded joint collection for better hand visualization
         const jointNames = [
             'wrist',
-            'thumb-tip',
-            'index-finger-tip',
-            'middle-finger-tip',
-            'ring-finger-tip',
-            'pinky-finger-tip',
-            'index-finger-phalanx-proximal',
-            'middle-finger-phalanx-proximal',
-            'ring-finger-phalanx-proximal',
-            'pinky-finger-phalanx-proximal'
+            'thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip',
+            'index-finger-metacarpal', 'index-finger-phalanx-proximal', 'index-finger-phalanx-intermediate', 'index-finger-phalanx-distal', 'index-finger-tip',
+            'middle-finger-metacarpal', 'middle-finger-phalanx-proximal', 'middle-finger-phalanx-intermediate', 'middle-finger-phalanx-distal', 'middle-finger-tip',
+            'ring-finger-metacarpal', 'ring-finger-phalanx-proximal', 'ring-finger-phalanx-intermediate', 'ring-finger-phalanx-distal', 'ring-finger-tip',
+            'pinky-finger-metacarpal', 'pinky-finger-phalanx-proximal', 'pinky-finger-phalanx-intermediate', 'pinky-finger-phalanx-distal', 'pinky-finger-tip'
         ];
         
         const jointData = {};
@@ -106,11 +104,11 @@ export class HandTracking {
             }
         });
         
-        // Lower threshold - send if we have at least 3 joints (was 5)
-        if (validJointCount >= 3) {
+        // Send if we have at least 2 joints (even more permissive)
+        if (validJointCount >= 2) {
             this.handJointData.set(handedness, jointData);
             
-            console.log(`Collecting hand tracking data for ${handedness} with ${validJointCount} joints`);
+            console.log(`[HAND TRACKING] Collecting ${handedness} hand data: ${validJointCount} joints at ${now}`);
             
             // Dispatch hand tracking data event for multiplayer
             document.dispatchEvent(new CustomEvent('handTrackingData', {
@@ -123,6 +121,8 @@ export class HandTracking {
             }));
             
             this.lastHandUpdate = now;
+        } else {
+            console.log(`[HAND TRACKING] Insufficient joints for ${handedness}: ${validJointCount}/2 minimum`);
         }
     }
 
