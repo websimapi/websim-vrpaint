@@ -68,10 +68,9 @@ export class VRControllerManager {
         const gamepad = inputSource.gamepad;
         const handedness = inputSource.handedness;
         
-        // More detailed gamepad logging with movement-specific data
+        // More detailed gamepad logging
         if (this.debugRawInput) {
-            const movementData = this.calculateMovementData(gamepad.axes);
-            console.log(`[${timestamp}] COMPREHENSIVE GAMEPAD STATE for ${handedness}:`, {
+            console.log(`[${timestamp}] DETAILED GAMEPAD STATE for ${handedness}:`, {
                 id: gamepad.id,
                 mapping: gamepad.mapping,
                 connected: gamepad.connected,
@@ -80,28 +79,18 @@ export class VRControllerManager {
                 axisCount: gamepad.axes.length,
                 buttons: gamepad.buttons.map((btn, i) => ({ 
                     index: i, 
-                    name: this.getButtonName(i),
                     pressed: btn.pressed, 
                     touched: btn.touched, 
                     value: parseFloat(btn.value.toFixed(4))
                 })),
                 axes: gamepad.axes.map((axis, i) => ({ 
                     index: i, 
-                    name: this.getAxisName(i),
                     value: parseFloat(axis.toFixed(4))
-                })),
-                movementAnalysis: movementData,
-                rawGamepadObject: {
-                    buttonsRaw: Array.from(gamepad.buttons).map(b => ({pressed: b.pressed, touched: b.touched, value: b.value})),
-                    axesRaw: Array.from(gamepad.axes)
-                }
+                }))
             });
             
-            // Enhanced raw input display with movement data
-            this.updateRawInputDisplay(handedness, gamepad, movementData);
-            
-            // Log to global debug array for copying
-            this.logToGlobalDebug(handedness, gamepad, movementData, timestamp);
+            // Update raw input display
+            this.updateRawInputDisplay(handedness, gamepad);
         }
         
         if (!this.gamepadStates.has(handedness)) {
@@ -201,151 +190,35 @@ export class VRControllerManager {
             };
         });
 
-        // Enhanced axis change detection and logging
+        // Update axes with detailed logging
         const previousAxes = [...state.axes];
         state.axes = [...gamepad.axes];
         
-        // Log ALL axis changes with movement implications
+        // Log significant axis changes
         state.axes.forEach((axis, index) => {
             const prevAxis = previousAxes[index] || 0;
-            if (Math.abs(axis - prevAxis) > 0.001) { // Even more sensitive
-                const axisName = this.getAxisName(index);
-                const movementImplication = this.getMovementImplication(index, axis, handedness);
-                
-                console.log(`[${timestamp}] ${handedness.toUpperCase()} AXIS ${index} (${axisName}) CHANGED:`, {
+            if (Math.abs(axis - prevAxis) > 0.01) { // Lower threshold for more sensitivity
+                console.log(`[${timestamp}] ${handedness} AXIS ${index} MOVED:`, {
                     from: prevAxis.toFixed(4),
                     to: axis.toFixed(4),
                     delta: (axis - prevAxis).toFixed(4),
-                    magnitude: Math.abs(axis).toFixed(4),
-                    movementImplication,
-                    deadzone: Math.abs(axis) > 0.1 ? 'ACTIVE' : 'IN_DEADZONE'
+                    magnitude: Math.abs(axis).toFixed(4)
                 });
-                
-                // Log to debug panel immediately
-                document.dispatchEvent(new CustomEvent('debugInput', {
-                    detail: { 
-                        type: 'axis', 
-                        handedness, 
-                        axisIndex: index,
-                        axisName: axisName,
-                        value: axis,
-                        previousValue: prevAxis,
-                        movementImplication,
-                        timestamp
-                    }
-                }));
             }
         });
         
-        // Enhanced thumbstick movement detection
+        // Handle thumbstick input
         if (state.axes.length >= 2) {
-            const x = state.axes[0];
-            const y = state.axes[1];
-            const magnitude = Math.sqrt(x * x + y * y);
-            const prevX = previousAxes[0] || 0;
-            const prevY = previousAxes[1] || 0;
-            const prevMagnitude = Math.sqrt(prevX * prevX + prevY * prevY);
-            
-            // Log movement even for small changes
-            if (magnitude > 0.01 || Math.abs(magnitude - prevMagnitude) > 0.01) {
-                const movementVector = this.calculateMovementVector(x, y);
-                console.log(`[${timestamp}] ${handedness.toUpperCase()} MOVEMENT INPUT:`, {
-                    axes: { x: x.toFixed(4), y: y.toFixed(4) },
-                    previousAxes: { x: prevX.toFixed(4), y: prevY.toFixed(4) },
-                    magnitude: magnitude.toFixed(4),
-                    previousMagnitude: prevMagnitude.toFixed(4),
-                    angle: (Math.atan2(y, x) * 180 / Math.PI).toFixed(1) + '°',
-                    direction: this.getThumbstickDirection(x, y),
-                    movementVector,
-                    playerMovementData: {
-                        forward: movementVector.forward,
-                        right: movementVector.right,
-                        speed: movementVector.magnitude,
-                        canMove: magnitude > 0.1 ? 'YES' : 'NO (below deadzone)'
-                    }
-                });
-                
-                this.onThumbstickMove(handedness, x, y, timestamp, movementVector);
+            const magnitude = Math.sqrt(state.axes[0] * state.axes[0] + state.axes[1] * state.axes[1]);
+            if (magnitude > 0.05) { // Lower threshold
+                this.onThumbstickMove(handedness, state.axes[0], state.axes[1], timestamp);
             }
         }
         
         state.lastUpdate = timestamp;
     }
 
-    calculateMovementData(axes) {
-        if (axes.length < 2) return { available: false };
-        
-        const x = axes[0];
-        const y = axes[1];
-        const magnitude = Math.sqrt(x * x + y * y);
-        const angle = Math.atan2(y, x) * 180 / Math.PI;
-        const direction = this.getThumbstickDirection(x, y);
-        const movementVector = this.calculateMovementVector(x, y);
-        
-        return {
-            available: true,
-            primaryStick: { x, y, magnitude, angle, direction },
-            secondaryStick: axes.length >= 4 ? {
-                x: axes[2],
-                y: axes[3],
-                magnitude: Math.sqrt(axes[2] * axes[2] + axes[3] * axes[3])
-            } : null,
-            movementVector,
-            deadzoneStatus: magnitude > 0.1 ? 'ACTIVE' : 'IN_DEADZONE',
-            allAxes: axes.map((axis, i) => ({ index: i, value: axis, name: this.getAxisName(i) }))
-        };
-    }
-
-    calculateMovementVector(x, y) {
-        const magnitude = Math.sqrt(x * x + y * y);
-        return {
-            forward: -y, // Invert Y for forward movement
-            right: x,
-            magnitude: magnitude,
-            normalized: magnitude > 0 ? { forward: -y / magnitude, right: x / magnitude } : { forward: 0, right: 0 }
-        };
-    }
-
-    getMovementImplication(axisIndex, value, handedness) {
-        const axisMap = {
-            0: `${handedness === 'left' ? 'PLAYER STRAFE' : 'CAMERA TURN'} ${value > 0 ? 'RIGHT' : 'LEFT'}`,
-            1: `${handedness === 'left' ? 'PLAYER MOVE' : 'CAMERA TURN'} ${value > 0 ? 'BACKWARD' : 'FORWARD'}`,
-            2: `${handedness === 'left' ? 'UNKNOWN' : 'CAMERA LOOK'} ${value > 0 ? 'RIGHT' : 'LEFT'}`,
-            3: `${handedness === 'left' ? 'UNKNOWN' : 'CAMERA LOOK'} ${value > 0 ? 'DOWN' : 'UP'}`
-        };
-        
-        const implication = axisMap[axisIndex] || `UNKNOWN AXIS ${axisIndex}`;
-        const strength = Math.abs(value) > 0.1 ? 'ACTIVE' : 'DEADZONE';
-        return `${implication} (${strength})`;
-    }
-
-    getAxisName(axisIndex) {
-        const axisNames = {
-            0: 'Left Stick X / Right Stick X',
-            1: 'Left Stick Y / Right Stick Y', 
-            2: 'Right Stick X / Trigger',
-            3: 'Right Stick Y / Trigger'
-        };
-        return axisNames[axisIndex] || `Axis ${axisIndex}`;
-    }
-
-    logToGlobalDebug(handedness, gamepad, movementData, timestamp) {
-        if (!window.debugLog) window.debugLog = [];
-        
-        const debugEntry = `[${timestamp}] ${handedness.toUpperCase()} INPUT: ` +
-            `Buttons=[${gamepad.buttons.map((b, i) => b.pressed ? `B${i}` : '').filter(x => x).join(',')}] ` +
-            `Axes=[${gamepad.axes.map((a, i) => `${i}:${a.toFixed(3)}`).join(',')}] ` +
-            `Movement=${movementData.available ? `Forward:${movementData.movementVector.forward.toFixed(3)} Right:${movementData.movementVector.right.toFixed(3)} Mag:${movementData.movementVector.magnitude.toFixed(3)}` : 'N/A'}`;
-        
-        window.debugLog.push(debugEntry);
-        
-        // Keep last 200 entries for more comprehensive data
-        if (window.debugLog.length > 200) {
-            window.debugLog = window.debugLog.slice(-200);
-        }
-    }
-
-    updateRawInputDisplay(handedness, gamepad, movementData) {
+    updateRawInputDisplay(handedness, gamepad) {
         const rawInputEl = document.getElementById('raw-input-data');
         if (rawInputEl) {
             const displayData = {
@@ -354,19 +227,28 @@ export class VRControllerManager {
                     buttons: gamepad.buttons.map((btn, i) => 
                         `${i}:${btn.pressed?'P':'_'}${btn.touched?'T':'_'}(${btn.value.toFixed(2)})`
                     ).join(' '),
-                    axes: gamepad.axes.map((axis, i) => `${i}:${axis.toFixed(3)}`).join(' '),
-                    movement: movementData.available ? {
-                        vector: `F:${movementData.movementVector.forward.toFixed(3)} R:${movementData.movementVector.right.toFixed(3)}`,
-                        magnitude: movementData.movementVector.magnitude.toFixed(3),
-                        direction: movementData.primaryStick.direction,
-                        deadzone: movementData.deadzoneStatus
-                    } : 'N/A'
+                    axes: gamepad.axes.map((axis, i) => `${i}:${axis.toFixed(2)}`).join(' ')
                 }
             };
             
-            // Update display with enhanced data
-            let displayText = JSON.stringify(displayData, null, 1);
-            rawInputEl.textContent = displayText;
+            // Preserve other hand's data
+            const currentText = rawInputEl.textContent;
+            const otherHand = handedness === 'left' ? 'right' : 'left';
+            
+            let newText = JSON.stringify(displayData, null, 2);
+            if (currentText.includes(otherHand)) {
+                // Try to preserve other hand data (simple approach)
+                newText = `${handedness}: ${JSON.stringify(displayData[handedness])}\n`;
+                if (currentText.includes(otherHand)) {
+                    const lines = currentText.split('\n');
+                    const otherHandLine = lines.find(line => line.includes(otherHand));
+                    if (otherHandLine) {
+                        newText += otherHandLine;
+                    }
+                }
+            }
+            
+            rawInputEl.textContent = newText;
         }
     }
 
@@ -474,52 +356,27 @@ export class VRControllerManager {
         }));
     }
 
-    onThumbstickMove(handedness, x, y, timestamp, movementVector) {
+    onThumbstickMove(handedness, x, y, timestamp) {
         const magnitude = Math.sqrt(x * x + y * y);
         const angle = Math.atan2(y, x) * 180 / Math.PI;
         
-        console.log(`[${timestamp}] ${handedness.toUpperCase()} THUMBSTICK MOVEMENT:`, {
-            raw: { x: x.toFixed(4), y: y.toFixed(4) },
+        console.log(`[${timestamp}] ${handedness.toUpperCase()} THUMBSTICK:`, {
+            x: x.toFixed(4),
+            y: y.toFixed(4),
             magnitude: magnitude.toFixed(4),
             angle: angle.toFixed(1) + '°',
-            direction: this.getThumbstickDirection(x, y),
-            movementVector: {
-                forward: movementVector.forward.toFixed(4),
-                right: movementVector.right.toFixed(4),
-                magnitude: movementVector.magnitude.toFixed(4)
-            },
-            playerMovement: {
-                canMove: magnitude > 0.1,
-                speed: (magnitude * 100).toFixed(1) + '%',
-                forwardIntensity: Math.abs(movementVector.forward).toFixed(3),
-                strafeIntensity: Math.abs(movementVector.right).toFixed(3),
-                dominantDirection: Math.abs(movementVector.forward) > Math.abs(movementVector.right) ? 'FORWARD/BACK' : 'STRAFE'
-            }
+            direction: this.getThumbstickDirection(x, y)
         });
         
-        // Enhanced debug event with movement data
+        // Dispatch debug event
         document.dispatchEvent(new CustomEvent('debugInput', {
             detail: { 
                 type: 'thumbstick', 
                 handedness, 
                 x, y, magnitude, angle,
-                movementVector,
-                playerMovementReady: magnitude > 0.1,
                 timestamp
             }
         }));
-        
-        // Trigger player movement event for immediate response
-        if (handedness === 'left' && magnitude > 0.1) {
-            document.dispatchEvent(new CustomEvent('playerMovement', {
-                detail: {
-                    handedness,
-                    movementVector,
-                    magnitude,
-                    timestamp
-                }
-            }));
-        }
     }
 
     getThumbstickDirection(x, y) {

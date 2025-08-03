@@ -24,10 +24,9 @@
     <div id="controls-info">
         <h3>Controls:</h3>
         <ul>
-            <li><strong>Left Stick:</strong> Move forward/back/strafe</li>
-            <li><strong>Right Stick:</strong> Look around (optional)</li>
             <li>Trigger: Primary select</li>
             <li>Grip: Secondary select</li>
+            <li>Thumbstick: Move objects</li>
             <li>A/X Button: Change colors</li>
             <li>Pinch Gesture: Hand interaction</li>
         </ul>
@@ -79,10 +78,10 @@
             const rightHandEl = document.getElementById('right-hand');
             const lastInputEl = document.getElementById('last-input');
             
-            // Create comprehensive debug report with enhanced movement data
+            // Create comprehensive debug report
             const timestamp = new Date().toISOString();
             const debugReport = [
-                `=== WebXR VR Controller Debug Report (Enhanced Movement Analysis) ===`,
+                `=== WebXR VR Controller Debug Report ===`,
                 `Generated: ${timestamp}`,
                 ``,
                 `=== Current Status ===`,
@@ -93,24 +92,11 @@
                 `Right Hand: ${rightHandEl ? rightHandEl.textContent : 'Unknown'}`,
                 `Last Input: ${lastInputEl ? lastInputEl.textContent : 'None'}`,
                 ``,
-                `=== Enhanced Raw Input Data (Movement Analysis) ===`,
+                `=== Raw Input Data ===`,
                 rawInputEl ? rawInputEl.textContent : 'No raw input data available',
                 ``,
-                `=== Movement Implementation Notes ===`,
-                `Left Stick X (Axis 0): Strafe Left/Right movement`,
-                `Left Stick Y (Axis 1): Forward/Backward movement (inverted)`,
-                `Right Stick X (Axis 2): Camera rotation Left/Right`,
-                `Right Stick Y (Axis 3): Camera rotation Up/Down`,
-                `Deadzone threshold: 0.1 (10% of full range)`,
-                `Movement vector calculation: Forward = -Y, Right = X`,
-                ``,
-                `=== Comprehensive Debug Log History (Last ${debugLog.length} entries) ===`,
+                `=== Debug Log History ===`,
                 ...debugLog,
-                ``,
-                `=== Movement Data Analysis ===`,
-                `Look for entries with "MOVEMENT INPUT" for player movement data`,
-                `Look for entries with "THUMBSTICK MOVEMENT" for detailed stick analysis`,
-                `Look for entries with "AXIS X CHANGED" for individual axis movements`,
                 ``,
                 `=== End Report ===`
             ];
@@ -118,10 +104,10 @@
             const fullReport = debugReport.join('\n');
             
             navigator.clipboard.writeText(fullReport).then(() => {
-                alert('Enhanced debug report with movement data copied to clipboard!');
+                alert('Complete debug report copied to clipboard!');
             }).catch(() => {
-                console.log('Enhanced debug report:', fullReport);
-                alert('Could not copy to clipboard. Check console for enhanced debug report.');
+                console.log('Complete debug report:', fullReport);
+                alert('Could not copy to clipboard. Check console for complete debug report.');
             });
         }
     </script>
