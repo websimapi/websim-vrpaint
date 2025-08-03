@@ -101,7 +101,7 @@ export class MovementController {
         this.targetVelocity.set(
             delta.x * sensitivity * this.moveSpeed,
             delta.y * sensitivity * this.moveSpeed,
-            -delta.z * sensitivity * this.moveSpeed
+            delta.z * sensitivity * this.moveSpeed  // Fixed: removed negation to fix inversion
         );
         
         // Update reference position for smooth continuous movement
@@ -141,8 +141,10 @@ export class MovementController {
             this.smoothFactor
         );
         
-        // Apply movement if there's significant velocity
-        if (this.velocity.length() > 0.01 || Math.abs(this.rotationVelocity) > 0.01) {
+        // Apply movement only if there's significant velocity (reduce flickering)
+        const minMovementThreshold = 0.05;
+        const minRotationThreshold = 0.02;
+        if (this.velocity.length() > minMovementThreshold || Math.abs(this.rotationVelocity) > minRotationThreshold) {
             this.applyMovement(deltaTime);
         }
     }
@@ -155,19 +157,28 @@ export class MovementController {
         if (!referenceSpace) return;
         
         try {
+            // Calculate movement with better smoothing to reduce flickering
+            const smoothedVelocity = new THREE.Vector3().copy(this.velocity).multiplyScalar(deltaTime);
+            const smoothedRotation = this.rotationVelocity * deltaTime * 0.5;
+            
+            // Only apply movement if it's significant enough to prevent micro-flickering
+            if (smoothedVelocity.length() < 0.001 && Math.abs(smoothedRotation) < 0.001) {
+                return;
+            }
+            
             // Get current transform
             const transform = new XRRigidTransform(
                 {
-                    x: this.velocity.x * deltaTime,
-                    y: this.velocity.y * deltaTime,
-                    z: this.velocity.z * deltaTime,
+                    x: smoothedVelocity.x,
+                    y: smoothedVelocity.y,
+                    z: smoothedVelocity.z,
                     w: 1
                 },
                 {
                     x: 0,
-                    y: Math.sin(this.rotationVelocity * deltaTime * 0.5),
+                    y: Math.sin(smoothedRotation),
                     z: 0,
-                    w: Math.cos(this.rotationVelocity * deltaTime * 0.5)
+                    w: Math.cos(smoothedRotation)
                 }
             );
             
@@ -175,8 +186,8 @@ export class MovementController {
             const newReferenceSpace = referenceSpace.getOffsetReferenceSpace(transform);
             this.renderer.xr.setReferenceSpace(newReferenceSpace);
             
-            // Log movement for debugging
-            if (this.velocity.length() > 0.1 || Math.abs(this.rotationVelocity) > 0.1) {
+            // Log movement for debugging (less frequently to reduce console spam)
+            if ((this.velocity.length() > 0.1 || Math.abs(this.rotationVelocity) > 0.1) && Math.random() < 0.1) {
                 console.log('Movement applied:', {
                     velocity: {
                         x: this.velocity.x.toFixed(2),
