@@ -82,12 +82,7 @@ export class HandTracking {
             
             console.log(`${handedness} hand pinch started at distance: ${distance.toFixed(4)}`);
             
-            // Special handling for left hand movement
-            if (handedness === 'left') {
-                console.log(`Left hand pinch detected for movement at position:`, pinchPosition);
-            }
-            
-            // Dispatch pinch start event
+            // Dispatch pinch start event (for object interaction only)
             document.dispatchEvent(new CustomEvent('handPinch', {
                 detail: { 
                     handedness, 

@@ -29,7 +29,7 @@ export class InteractiveObjects {
         const paletteGeometry = new THREE.BoxGeometry(0.3, 0.02, 0.2);
         const paletteMaterial = new THREE.MeshBasicMaterial({ color: 0xf0f0f0 });
         const palette = new THREE.Mesh(paletteGeometry, paletteMaterial);
-        palette.position.set(-0.5, 1.2, -0.8);
+        palette.position.set(0.2, 1.0, -0.3); // Moved closer to player
         palette.userData = { type: 'palette', grabbable: true };
         
         // Add color swatches
@@ -100,7 +100,7 @@ export class InteractiveObjects {
         brushGroup.add(ferrule);
         brushGroup.add(bristles);
         
-        brushGroup.position.set(0.5, 1.2, -0.8);
+        brushGroup.position.set(-0.2, 1.0, -0.3); // Moved closer to player
         brushGroup.userData = { 
             type: 'paintbrush', 
             grabbable: true,
@@ -155,15 +155,6 @@ export class InteractiveObjects {
             this.grabbedObjects.set(handedness, closestObject);
             console.log(`${handedness} grabbed ${closestObject.userData.type}`);
             
-            // Dispatch grab event to inform movement controller
-            document.dispatchEvent(new CustomEvent('controllerGrab', {
-                detail: { 
-                    handedness, 
-                    objectType: closestObject.userData.type,
-                    timestamp: Date.now()
-                }
-            }));
-            
             // Special handling for color swatch interaction
             if (closestObject.userData.type === 'palette') {
                 this.checkColorSwatchInteraction(grabPosition, closestObject);
@@ -175,15 +166,6 @@ export class InteractiveObjects {
         const grabbedObject = this.grabbedObjects.get(handedness);
         if (grabbedObject) {
             console.log(`${handedness} released ${grabbedObject.userData.type}`);
-            
-            // Dispatch release event to inform movement controller
-            document.dispatchEvent(new CustomEvent('controllerRelease', {
-                detail: { 
-                    handedness, 
-                    objectType: grabbedObject.userData.type,
-                    timestamp: Date.now()
-                }
-            }));
             
             this.grabbedObjects.delete(handedness);
             

@@ -143,11 +143,11 @@ export class VRControllerManager {
     processAxes(gamepad, handedness, timestamp) {
         this.stateManager.updateAxesState(handedness, gamepad.axes, timestamp);
         
-        // Handle thumbstick input
+        // Remove thumbstick movement dispatching - just log for debugging
         const magnitude = this.stateManager.getThumbstickMagnitude(handedness);
         if (magnitude > 0.05) {
             const axes = this.stateManager.getThumbstickAxes(handedness);
-            this.eventProcessor.dispatchThumbstickMove(handedness, axes.x, axes.y, timestamp);
+            console.log(`[${timestamp}] ${handedness} thumbstick input: x=${axes.x.toFixed(2)}, y=${axes.y.toFixed(2)}, magnitude=${magnitude.toFixed(2)}`);
         }
     }
 

@@ -5,7 +5,6 @@ import { InteractiveObjects } from './interactiveObjects.js';
 import { HandTracking } from './handTracking.js';
 import { DebugPanel } from './debugPanel.js';
 import { SceneManager } from './sceneManager.js';
-import { MovementController } from './movementController.js';
 
 class VRDemo {
     constructor() {
@@ -14,7 +13,6 @@ class VRDemo {
         this.interactiveObjects = null;
         this.handTracking = null;
         this.debugPanel = null;
-        this.movementController = null;
         
         // Debug tracking
         this.lastInputTime = Date.now();
@@ -41,7 +39,6 @@ class VRDemo {
         this.interactiveObjects = new InteractiveObjects(this.sceneManager.getScene(), this.controllerManager);
         this.handTracking = new HandTracking();
         this.debugPanel = new DebugPanel();
-        this.movementController = new MovementController(this.sceneManager.getRenderer());
         
         // Make hand tracker globally accessible for drawing
         window.handTracker = this.handTracking;
@@ -112,14 +109,11 @@ class VRDemo {
             // Update controller manager
             this.controllerManager.update(frame, this.sceneManager.getRenderer().xr);
             
-            // Update hand tracking (for movement and drawing)
+            // Update hand tracking (for drawing only)
             this.handTracking.update(frame, this.sceneManager.getRenderer().xr, this.interactiveObjects);
             
             // Update interactive objects (including drawing)
             this.interactiveObjects.update(time);
-            
-            // Update movement controller
-            this.movementController.update(deltaTime, this.handTracking);
         }
 
         this.sceneManager.getRenderer().render(this.sceneManager.getScene(), this.sceneManager.getCamera());

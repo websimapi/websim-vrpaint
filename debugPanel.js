@@ -62,20 +62,9 @@ export class DebugPanel {
             this.updateLastInput(`${detail.handedness} hand pinch end (${detail.duration}ms)`);
         });
         
-        // Listen for movement debug events
+        // Listen for debug input events
         document.addEventListener('debugInput', (event) => {
             const detail = event.detail;
-            
-            if (detail.type === 'thumbstick') {
-                this.movementState.thumbstickInput[detail.handedness] = detail.magnitude > 0.1;
-                
-                if (detail.magnitude > 0.1) {
-                    const movement = detail.handedness === 'left' ? 
-                        `Move: ${detail.x.toFixed(2)}, ${detail.y.toFixed(2)}` :
-                        `Rotate: ${detail.x.toFixed(2)}, Vertical: ${detail.y.toFixed(2)}`;
-                    this.updateLastInput(`${detail.handedness} ${movement}`);
-                }
-            }
             
             let inputDescription = '';
             switch (detail.type) {
