@@ -7,6 +7,12 @@ export class HandTracking {
         this.lastPinchPositions = new Map(); // Store last pinch positions
         this.pinchStartTime = new Map(); // Track when pinch started
         this.minPinchDuration = 100; // Minimum pinch duration in ms
+        this.multiplayerManager = null; // Add reference to multiplayer manager
+        this.handJointData = new Map(); // Store current hand joint data
+    }
+
+    setMultiplayerManager(multiplayerManager) {
+        this.multiplayerManager = multiplayerManager;
     }
 
     update(frame, xr, interactiveObjects) {
@@ -29,6 +35,9 @@ export class HandTracking {
         const thumbTip = hand.get('thumb-tip');
         const wrist = hand.get('wrist');
         const indexProximal = hand.get('index-finger-phalanx-proximal');
+        const middleTip = hand.get('middle-finger-tip');
+        const ringTip = hand.get('ring-finger-tip');
+        const pinkyTip = hand.get('pinky-finger-tip');
 
         if (indexTip && thumbTip && wrist) {
             const refSpace = xr.getReferenceSpace();
@@ -36,8 +45,48 @@ export class HandTracking {
             const thumbPose = frame.getJointPose(thumbTip, refSpace);
             const wristPose = frame.getJointPose(wrist, refSpace);
             const indexProximalPose = indexProximal ? frame.getJointPose(indexProximal, refSpace) : null;
+            const middlePose = middleTip ? frame.getJointPose(middleTip, refSpace) : null;
+            const ringPose = ringTip ? frame.getJointPose(ringTip, refSpace) : null;
+            const pinkyPose = pinkyTip ? frame.getJointPose(pinkyTip, refSpace) : null;
 
             if (indexPose && thumbPose && wristPose) {
+                // Collect all hand joint data
+                const handData = {
+                    handedness: handedness,
+                    joints: {
+                        wrist: this.poseToObject(wristPose),
+                        indexTip: this.poseToObject(indexPose),
+                        thumbTip: this.poseToObject(thumbPose)
+                    },
+                    gestures: {
+                        pinching: this.pinchStates.get(handedness) || false,
+                        pinchStrength: this.getPinchStrength(indexPose, thumbPose)
+                    },
+                    timestamp: Date.now()
+                };
+
+                // Add additional joints if available
+                if (indexProximalPose) {
+                    handData.joints.indexProximal = this.poseToObject(indexProximalPose);
+                }
+                if (middlePose) {
+                    handData.joints.middleTip = this.poseToObject(middlePose);
+                }
+                if (ringPose) {
+                    handData.joints.ringTip = this.poseToObject(ringPose);
+                }
+                if (pinkyPose) {
+                    handData.joints.pinkyTip = this.poseToObject(pinkyPose);
+                }
+
+                // Store hand data locally
+                this.handJointData.set(handedness, handData);
+
+                // Broadcast hand data to multiplayer
+                if (this.multiplayerManager) {
+                    this.multiplayerManager.updateHandTracking(handedness, handData);
+                }
+
                 this.detectPinchGesture(
                     handedness, 
                     indexPose, 
@@ -52,6 +101,22 @@ export class HandTracking {
                 this.detectGrabGesture(handedness, indexPose, thumbPose, indexProximalPose, interactiveObjects);
             }
         }
+    }
+
+    poseToObject(pose) {
+        return {
+            position: {
+                x: pose.transform.position.x,
+                y: pose.transform.position.y,
+                z: pose.transform.position.z
+            },
+            rotation: {
+                x: pose.transform.orientation.x,
+                y: pose.transform.orientation.y,
+                z: pose.transform.orientation.z,
+                w: pose.transform.orientation.w
+            }
+        };
     }
 
     detectPinchGesture(handedness, indexPose, thumbPose, wristPose, interactiveObjects) {

@@ -47,8 +47,9 @@ class VRDemo {
         );
         await this.multiplayerManager.initialize();
         
-        // Connect multiplayer to interactive objects
+        // Connect multiplayer to interactive objects and hand tracking
         this.interactiveObjects.setMultiplayerManager(this.multiplayerManager);
+        this.handTracking.setMultiplayerManager(this.multiplayerManager);
         
         // Make hand tracker globally accessible for drawing
         window.handTracker = this.handTracking;
