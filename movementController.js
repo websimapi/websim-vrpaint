@@ -26,6 +26,12 @@ export class MovementController {
             left: new THREE.Vector3(),
             right: new THREE.Vector3()
         };
+
+        // Track which hands are holding objects
+        this.handsHoldingObjects = {
+            left: false,
+            right: false
+        };
         
         // Controller movement state
         this.controllerMovement = {
@@ -46,15 +52,36 @@ export class MovementController {
             }
         });
         
-        // Listen for hand pinch events for movement
+        // Listen for hand pinch events for movement - but only if not holding objects
         document.addEventListener('handPinch', (event) => {
             const detail = event.detail;
-            this.startHandMovement(detail.handedness, detail.position);
+            // Only start hand movement if not holding an object
+            if (!this.handsHoldingObjects[detail.handedness]) {
+                this.startHandMovement(detail.handedness, detail.position);
+            } else {
+                console.log(`${detail.handedness} hand pinch ignored - hand is holding an object`);
+            }
         });
         
         document.addEventListener('handPinchEnd', (event) => {
             const detail = event.detail;
             this.endHandMovement(detail.handedness);
+        });
+
+        // Listen for grab/release events to track object holding
+        document.addEventListener('controllerGrab', (event) => {
+            const detail = event.detail;
+            this.handsHoldingObjects[detail.handedness] = true;
+            console.log(`${detail.handedness} hand now holding object - movement disabled`);
+            
+            // Stop movement if this hand was moving
+            this.endHandMovement(detail.handedness);
+        });
+
+        document.addEventListener('controllerRelease', (event) => {
+            const detail = event.detail;
+            this.handsHoldingObjects[detail.handedness] = false;
+            console.log(`${detail.handedness} hand released object - movement re-enabled`);
         });
     }
     
@@ -83,6 +110,12 @@ export class MovementController {
     }
     
     startHandMovement(handedness, position) {
+        // Double-check that hand is not holding an object
+        if (this.handsHoldingObjects[handedness]) {
+            console.log(`Cannot start hand movement for ${handedness} - hand is holding an object`);
+            return;
+        }
+
         if (!this.handMovementActive[handedness]) {
             this.handMovementActive[handedness] = true;
             this.handMovementStartPosition[handedness].copy(position);
@@ -103,6 +136,12 @@ export class MovementController {
     }
     
     updateHandMovement(handedness, handPosition) {
+        // Don't allow movement if hand is holding an object
+        if (this.handsHoldingObjects[handedness]) {
+            this.endHandMovement(handedness);
+            return;
+        }
+
         if (!this.handMovementActive[handedness] || !handPosition) return;
         
         // Calculate movement delta from reference position
@@ -238,6 +277,7 @@ export class MovementController {
             targetVelocity: this.targetVelocity.toArray(),
             rotationVelocity: this.rotationVelocity,
             handMovementActive: this.handMovementActive,
+            handsHoldingObjects: this.handsHoldingObjects,
             controllerInput: {
                 left: this.controllerMovement.left,
                 right: this.controllerMovement.right

@@ -155,6 +155,15 @@ export class InteractiveObjects {
             this.grabbedObjects.set(handedness, closestObject);
             console.log(`${handedness} grabbed ${closestObject.userData.type}`);
             
+            // Dispatch grab event to inform movement controller
+            document.dispatchEvent(new CustomEvent('controllerGrab', {
+                detail: { 
+                    handedness, 
+                    objectType: closestObject.userData.type,
+                    timestamp: Date.now()
+                }
+            }));
+            
             // Special handling for color swatch interaction
             if (closestObject.userData.type === 'palette') {
                 this.checkColorSwatchInteraction(grabPosition, closestObject);
@@ -166,6 +175,16 @@ export class InteractiveObjects {
         const grabbedObject = this.grabbedObjects.get(handedness);
         if (grabbedObject) {
             console.log(`${handedness} released ${grabbedObject.userData.type}`);
+            
+            // Dispatch release event to inform movement controller
+            document.dispatchEvent(new CustomEvent('controllerRelease', {
+                detail: { 
+                    handedness, 
+                    objectType: grabbedObject.userData.type,
+                    timestamp: Date.now()
+                }
+            }));
+            
             this.grabbedObjects.delete(handedness);
             
             // Stop drawing if releasing brush
