@@ -20,6 +20,9 @@ export class InteractiveObjects {
         this.strokes = [];
         this.currentStrokeId = null;
         
+        // Brush toggle state
+        this.brushEnabled = true;
+        
         // Multiplayer support
         this.multiplayerManager = null;
         this.remoteStrokes = new Map(); // Track remote player strokes
@@ -85,11 +88,34 @@ export class InteractiveObjects {
             swatchGroup.add(swatch);
         });
         
+        // Add brush toggle switch on the right side
+        const switchBase = new THREE.CylinderGeometry(0.02, 0.02, 0.008, 16);
+        const switchBaseMaterial = new THREE.MeshBasicMaterial({ color: 0x333333 });
+        const switchBaseItem = new THREE.Mesh(switchBase, switchBaseMaterial);
+        switchBaseItem.rotation.x = -Math.PI / 2;
+        switchBaseItem.position.set(0.12, 0.011, 0);
+        
+        // Toggle indicator (changes color based on state)
+        const switchIndicator = new THREE.CylinderGeometry(0.015, 0.015, 0.012, 16);
+        const switchIndicatorMaterial = new THREE.MeshBasicMaterial({ 
+            color: this.brushEnabled ? 0x00ff00 : 0xff0000 
+        });
+        const switchIndicatorItem = new THREE.Mesh(switchIndicator, switchIndicatorMaterial);
+        switchIndicatorItem.rotation.x = -Math.PI / 2;
+        switchIndicatorItem.position.set(0.12, 0.013, 0);
+        switchIndicatorItem.userData = { 
+            type: 'brushToggle', 
+            interactable: true 
+        };
+        
+        swatchGroup.add(switchBaseItem);
+        swatchGroup.add(switchIndicatorItem);
+        
         palette.add(swatchGroup);
         this.scene.add(palette);
         this.objects.push(palette);
         
-        console.log('Paint palette created with', colors.length, 'colors');
+        console.log('Paint palette created with', colors.length, 'colors and brush toggle switch');
     }
 
     createPaintBrush() {
@@ -261,29 +287,51 @@ export class InteractiveObjects {
             if (obj.userData.type === 'palette') {
                 const paletteDistance = fingerTipPosition.distanceTo(obj.position);
                 if (paletteDistance < 0.3) {
-                    // Check each color swatch
-                    obj.children[0].children.forEach(swatch => {
-                        if (swatch.userData.type === 'colorSwatch') {
+                    // Check each color swatch and toggle switch
+                    obj.children[0].children.forEach(item => {
+                        if (item.userData.type === 'colorSwatch') {
                             const worldPos = new THREE.Vector3();
-                            swatch.getWorldPosition(worldPos);
+                            item.getWorldPosition(worldPos);
                             
                             const swatchDistance = fingerTipPosition.distanceTo(worldPos);
                             if (swatchDistance < touchThreshold) {
                                 // Check if this is a new touch (not continuous touching)
-                                const touchKey = `${handedness}_${swatch.userData.color}`;
+                                const touchKey = `${handedness}_${item.userData.color}`;
                                 const lastTouchTime = this.lastColorTouch?.get(touchKey) || 0;
                                 const now = Date.now();
                                 
                                 // Only trigger color selection if enough time has passed since last touch
                                 if (now - lastTouchTime > 300) { // 300ms cooldown
-                                    console.log(`${handedness} finger touched color swatch: #${swatch.userData.color.toString(16).padStart(6, '0')}`);
-                                    this.selectColor(swatch.userData.color);
+                                    console.log(`${handedness} finger touched color swatch: #${item.userData.color.toString(16).padStart(6, '0')}`);
+                                    this.selectColor(item.userData.color);
                                     
                                     // Store last touch time
                                     if (!this.lastColorTouch) {
                                         this.lastColorTouch = new Map();
                                     }
                                     this.lastColorTouch.set(touchKey, now);
+                                }
+                            }
+                        } else if (item.userData.type === 'brushToggle') {
+                            const worldPos = new THREE.Vector3();
+                            item.getWorldPosition(worldPos);
+                            
+                            const toggleDistance = fingerTipPosition.distanceTo(worldPos);
+                            if (toggleDistance < touchThreshold) {
+                                // Check if this is a new touch (not continuous touching)
+                                const touchKey = `${handedness}_brushToggle`;
+                                const lastTouchTime = this.lastToggleTouch?.get(touchKey) || 0;
+                                const now = Date.now();
+                                
+                                // Only trigger toggle if enough time has passed since last touch
+                                if (now - lastTouchTime > 300) { // 300ms cooldown
+                                    this.toggleBrush();
+                                    
+                                    // Store last touch time
+                                    if (!this.lastToggleTouch) {
+                                        this.lastToggleTouch = new Map();
+                                    }
+                                    this.lastToggleTouch.set(touchKey, now);
                                 }
                             }
                         }
@@ -309,14 +357,21 @@ export class InteractiveObjects {
     }
 
     checkColorSwatchTap(position, palette) {
-        // Check if tapping near a color swatch
-        palette.children[0].children.forEach(swatch => {
-            if (swatch.userData.type === 'colorSwatch') {
+        // Check if tapping near a color swatch or brush toggle
+        palette.children[0].children.forEach(item => {
+            if (item.userData.type === 'colorSwatch') {
                 const worldPos = new THREE.Vector3();
-                swatch.getWorldPosition(worldPos);
+                item.getWorldPosition(worldPos);
                 
                 if (position.distanceTo(worldPos) < 0.03) { // Use a smaller threshold for tapping
-                    this.selectColor(swatch.userData.color);
+                    this.selectColor(item.userData.color);
+                }
+            } else if (item.userData.type === 'brushToggle') {
+                const worldPos = new THREE.Vector3();
+                item.getWorldPosition(worldPos);
+                
+                if (position.distanceTo(worldPos) < 0.03) { // Use a smaller threshold for tapping
+                    this.toggleBrush();
                 }
             }
         });
@@ -339,6 +394,27 @@ export class InteractiveObjects {
         
         // Update drawing material
         this.drawingMaterial.color.setHex(color);
+    }
+
+    toggleBrush() {
+        this.brushEnabled = !this.brushEnabled;
+        console.log(`Brush ${this.brushEnabled ? 'enabled' : 'disabled'}`);
+        
+        // Update toggle switch visual
+        this.objects.forEach(obj => {
+            if (obj.userData.type === 'palette') {
+                obj.children[0].children.forEach(item => {
+                    if (item.userData.type === 'brushToggle') {
+                        item.material.color.setHex(this.brushEnabled ? 0x00ff00 : 0xff0000);
+                    }
+                });
+            }
+        });
+        
+        // If brush is disabled and currently drawing, stop drawing
+        if (!this.brushEnabled && this.isDrawing) {
+            this.stopDrawing();
+        }
     }
 
     getControllerPosition(handedness) {
@@ -397,6 +473,9 @@ export class InteractiveObjects {
     }
 
     updateDrawing(brushPosition, color) {
+        // Only draw if brush is enabled
+        if (!this.brushEnabled) return;
+        
         if (!this.isDrawing) {
             this.startDrawing(brushPosition, color);
         } else {

@@ -101,6 +101,9 @@ export class MultiplayerManager {
 
     handleDesktopDrawing(action, position) {
         if (!this.isVRMode) {
+            // Check if brush is enabled through interactive objects
+            const interactiveObjects = this.scene.children.find(child => child.userData?.type === 'interactiveObjects');
+            
             switch (action) {
                 case 'start':
                     this.drawingSync.broadcastStrokeStart(this.room, position, 0xff0000);
