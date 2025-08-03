@@ -14,19 +14,19 @@ export class SceneManager {
     setupScene() {
         this.scene = new THREE.Scene();
         
-        // Better background for desktop viewing
-        this.scene.background = new THREE.Color(0x505050);
+        // Simplest possible background - just solid black
+        this.scene.background = new THREE.Color(0x202020);
 
         this.camera = new THREE.PerspectiveCamera(
-            75, // Wider FOV for better desktop experience
+            70, 
             window.innerWidth / window.innerHeight, 
-            0.01, 
-            100
+            0.1, // Standard near plane
+            100 // Reduced far plane
         );
 
         // Minimal renderer settings to prevent artifacts
         this.renderer = new THREE.WebGLRenderer({ 
-            antialias: true,
+            antialias: true, // Re-enable for cleaner rendering
             alpha: false,
             powerPreference: "high-performance"
         });
@@ -38,46 +38,18 @@ export class SceneManager {
         this.renderer.shadowMap.enabled = false;
         this.renderer.autoClear = true;
         
-        // Add resize handler
-        window.addEventListener('resize', () => {
-            this.camera.aspect = window.innerWidth / window.innerHeight;
-            this.camera.updateProjectionMatrix();
-            this.renderer.setSize(window.innerWidth, window.innerHeight);
-        });
-        
         document.body.appendChild(this.renderer.domElement);
     }
 
     setupLighting() {
-        // Brighter ambient light for better desktop visibility
-        const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
+        // Single ambient light only
+        const ambientLight = new THREE.AmbientLight(0xffffff, 1.0);
         this.scene.add(ambientLight);
-        
-        // Add a directional light for better depth perception
-        const directionalLight = new THREE.DirectionalLight(0xffffff, 0.5);
-        directionalLight.position.set(5, 10, 5);
-        this.scene.add(directionalLight);
     }
 
     setupEnvironment() {
-        // Add a simple ground plane for reference
-        const groundGeometry = new THREE.PlaneGeometry(10, 10);
-        const groundMaterial = new THREE.MeshBasicMaterial({ 
-            color: 0x404040,
-            transparent: true,
-            opacity: 0.5
-        });
-        const ground = new THREE.Mesh(groundGeometry, groundMaterial);
-        ground.rotation.x = -Math.PI / 2;
-        ground.position.y = 0;
-        this.scene.add(ground);
-        
-        // Add a grid for better spatial reference
-        const gridHelper = new THREE.GridHelper(10, 20, 0x606060, 0x404040);
-        gridHelper.position.y = 0.01; // Slightly above ground to prevent z-fighting
-        this.scene.add(gridHelper);
-        
-        this.scene.background = new THREE.Color(0x505050);
+        // Just set background color - no other environment
+        this.scene.background = new THREE.Color(0x202020);
     }
 
     setupControllers(onControllerEvent) {

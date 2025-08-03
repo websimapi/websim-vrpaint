@@ -33,20 +33,6 @@ body {
     opacity: 0.9;
 }
 
-#info.desktop-mode {
-    background: rgba(0, 0, 0, 0.6);
-    padding: 15px;
-    max-width: 300px;
-}
-
-#info.desktop-mode h1 {
-    font-size: 20px;
-}
-
-#info.desktop-mode p {
-    font-size: 14px;
-}
-
 #status {
     padding: 8px 12px;
     border-radius: 5px;
@@ -100,11 +86,6 @@ body {
     padding: 2px 5px;
     background: rgba(255, 255, 255, 0.1);
     border-radius: 3px;
-}
-
-#debug-panel.hidden,
-#controls-info.hidden {
-    display: none !important;
 }
 
 #controls-info {
@@ -179,4 +160,12 @@ canvas {
 .button-pressed {
     background: rgba(255, 107, 107, 0.5) !important;
     border: 1px solid #ff6b6b;
+}
+
+/* Hide UI elements for desktop-only view */
+.desktop-only #info,
+.desktop-only #controls-info,
+.desktop-only #debug-panel,
+.desktop-only #VRButton {
+    display: none;
 }

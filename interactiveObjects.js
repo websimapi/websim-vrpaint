@@ -38,7 +38,7 @@ export class InteractiveObjects {
         const paletteGeometry = new THREE.BoxGeometry(0.3, 0.02, 0.2);
         const paletteMaterial = new THREE.MeshBasicMaterial({ color: 0xf0f0f0 });
         const palette = new THREE.Mesh(paletteGeometry, paletteMaterial);
-        palette.position.set(0, 1.2, -0.8); // Better position for desktop viewing
+        palette.position.set(0.2, 1.0, -0.3); // Moved closer to player
         palette.userData = { type: 'palette', grabbable: true };
         
         // Add color swatches
@@ -109,7 +109,7 @@ export class InteractiveObjects {
         brushGroup.add(ferrule);
         brushGroup.add(bristles);
         
-        brushGroup.position.set(0.3, 1.2, -0.8); // Better position for desktop viewing
+        brushGroup.position.set(-0.2, 1.0, -0.3); // Moved closer to player
         brushGroup.userData = { 
             type: 'paintbrush', 
             grabbable: true,
