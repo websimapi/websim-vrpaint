@@ -1,6 +1,7 @@
 export class DebugPanel {
     constructor() {
         this.sessionStatusEl = document.getElementById('session-status');
+        this.multiplayerStatusEl = document.getElementById('multiplayer-status');
         this.leftControllerEl = document.getElementById('left-controller');
         this.rightControllerEl = document.getElementById('right-controller');
         this.leftHandEl = document.getElementById('left-hand');

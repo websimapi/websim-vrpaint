@@ -4,6 +4,11 @@ export class InteractionManager {
     constructor(scene) {
         this.scene = scene;
         this.grabbedObjects = new Map(); // Track what each hand is holding
+        this.multiplayerManager = null;
+    }
+
+    setMultiplayerManager(manager) {
+        this.multiplayerManager = manager;
     }
 
     onGrab(handedness, inputType, detail, objects) {
@@ -27,6 +32,12 @@ export class InteractionManager {
         });
         
         if (closestObject) {
+            // Only allow grabbing your own objects
+            if (this.multiplayerManager && closestObject.userData.clientId !== this.multiplayerManager.room?.clientId) {
+                console.log("Attempted to grab another player's object.");
+                return null;
+            }
+
             this.grabbedObjects.set(handedness, closestObject);
             console.log(`${handedness} grabbed ${closestObject.userData.type}`);
             
@@ -73,6 +84,15 @@ export class InteractionManager {
                     object.position.copy(newPosition.clone().add(object.userData.grabOffset));
                 } else {
                     object.position.copy(newPosition);
+                }
+                
+                // Broadcast object move
+                if (this.multiplayerManager) {
+                    this.multiplayerManager.broadcastObjectUpdate(
+                        object.userData.type,
+                        object.position,
+                        object.quaternion
+                    );
                 }
                 
                 // Dispatch object moved event

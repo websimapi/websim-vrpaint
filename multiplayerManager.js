@@ -4,10 +4,11 @@ import { DesktopControls } from './desktopControls.js';
 import { DrawingSync } from './drawingSync.js';
 
 export class MultiplayerManager {
-    constructor(scene, camera, renderer) {
+    constructor(scene, camera, renderer, interactiveObjects) {
         this.scene = scene;
         this.camera = camera;
         this.renderer = renderer;
+        this.interactiveObjects = interactiveObjects;
         this.room = null;
         this.isVRMode = false;
         this.localPlayerPosition = { x: 0, y: 1.6, z: 5 };
@@ -34,8 +35,13 @@ export class MultiplayerManager {
             this.room = new WebsimSocket();
             await this.room.initialize();
             
+            document.getElementById('multiplayer-status').textContent = `Connected! ID: ${this.room.clientId.slice(0, 6)}`;
+            
             console.log('Multiplayer initialized. Client ID:', this.room.clientId);
             
+            // Create local player's tools
+            this.interactiveObjects.createPlayerTools(this.room.clientId, this.room.peers[this.room.clientId]?.username || 'Me');
+
             // Set initial presence
             this.room.updatePresence({
                 position: this.localPlayerPosition,
@@ -48,7 +54,7 @@ export class MultiplayerManager {
 
             // Subscribe to presence changes
             this.room.subscribePresence((presence) => {
-                this.avatarManager.updatePlayerAvatars(presence, this.room.peers, this.room.clientId);
+                this.handlePresenceUpdate(presence);
             });
 
             // Subscribe to room state changes
@@ -66,6 +72,7 @@ export class MultiplayerManager {
                     case "disconnected":
                         console.log(`Player ${data.username} left`);
                         this.avatarManager.removePlayerAvatar(data.clientId);
+                        this.interactiveObjects.removePlayerTools(data.clientId);
                         break;
                     case "strokeStart":
                         this.drawingSync.handleRemoteStrokeStart(data, this.room);
@@ -78,6 +85,11 @@ export class MultiplayerManager {
                         break;
                     case "handTracking":
                         this.handVisualization.handleRemoteHandTracking(data, this.avatarManager, this.room);
+                        break;
+                    case "objectUpdate":
+                        if (data.clientId !== this.room.clientId) {
+                             this.interactiveObjects.updateRemoteObject(data);
+                        }
                         break;
                 }
             };
@@ -92,7 +104,27 @@ export class MultiplayerManager {
 
         } catch (error) {
             console.error('Failed to initialize multiplayer:', error);
+            document.getElementById('multiplayer-status').textContent = `Connection failed!`;
         }
+    }
+
+    handlePresenceUpdate(presence) {
+        this.avatarManager.updatePlayerAvatars(presence, this.room.peers, this.room.clientId);
+        
+        // Manage player tools based on presence
+        Object.keys(presence).forEach(clientId => {
+            if (clientId !== this.room.clientId && !this.interactiveObjects.hasPlayerTools(clientId)) {
+                const username = this.room.peers[clientId]?.username || `User_${clientId.slice(-4)}`;
+                this.interactiveObjects.createPlayerTools(clientId, username);
+            }
+        });
+
+        // Remove tools for players who are no longer present
+        this.interactiveObjects.getPlayerToolIds().forEach(clientId => {
+            if (clientId !== this.room.clientId && !presence[clientId]) {
+                this.interactiveObjects.removePlayerTools(clientId);
+            }
+        });
     }
 
     setupDesktopControls() {
@@ -143,6 +175,18 @@ export class MultiplayerManager {
             });
             this.lastPositionUpdate = now;
         }
+    }
+
+    broadcastObjectUpdate(type, position, quaternion) {
+        if (!this.room) return;
+
+        this.room.send({
+            type: 'objectUpdate',
+            clientId: this.room.clientId,
+            objectType: type,
+            position: { x: position.x, y: position.y, z: position.z },
+            quaternion: { x: quaternion.x, y: quaternion.y, z: quaternion.z, w: quaternion.w }
+        });
     }
 
     broadcastStrokeStart(position, color, strokeId) {

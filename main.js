@@ -47,7 +47,8 @@ class VRDemo {
         this.multiplayerManager = new MultiplayerManager(
             this.sceneManager.getScene(),
             this.sceneManager.getCamera(),
-            this.sceneManager.getRenderer()
+            this.sceneManager.getRenderer(),
+            this.interactiveObjects
         );
         await this.multiplayerManager.initialize();
         

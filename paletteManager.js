@@ -5,21 +5,22 @@ export class PaletteManager {
         this.scene = scene;
         this.selectedColor = 0xff0000; // Default red
         this.brushEnabled = true;
-        this.paletteObject = null;
+        this.localPaletteObject = null;
         this.lastColorTouch = new Map();
         this.lastToggleTouch = new Map();
     }
 
-    createPaintPalette() {
+    createPaintPalette(clientId, username, isLocalPlayer) {
         // Create palette base
         const paletteGeometry = new THREE.BoxGeometry(0.3, 0.02, 0.2);
         const paletteMaterial = new THREE.MeshBasicMaterial({ color: 0xf0f0f0 });
         const palette = new THREE.Mesh(paletteGeometry, paletteMaterial);
-        palette.position.set(0.2, 1.0, -0.3); // Moved closer to player
+        palette.position.set(isLocalPlayer ? 0.2 : 9999, isLocalPlayer ? 1.0 : 9999, isLocalPlayer ? -0.3 : 9999); // Position local player's palette, hide others initially
         palette.userData = { 
             type: 'palette', 
             grabbable: true,
-            size: new THREE.Vector3(0.3, 0.02, 0.2) // Store size for edge grabbing
+            size: new THREE.Vector3(0.3, 0.02, 0.2), // Store size for edge grabbing
+            clientId: clientId
         };
         
         // Add color swatches
@@ -86,10 +87,35 @@ export class PaletteManager {
         swatchGroup.add(switchIndicatorItem);
         
         palette.add(swatchGroup);
-        this.scene.add(palette);
-        this.paletteObject = palette;
+
+        // Username label for palette
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d');
+        canvas.width = 256;
+        canvas.height = 32;
+        context.fillStyle = 'rgba(0,0,0,0.7)';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.fillStyle = 'white';
+        context.font = '20px Arial';
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+        context.fillText(username, canvas.width / 2, canvas.height / 2);
         
-        console.log('Paint palette created with', colors.length, 'colors and brush toggle switch');
+        const labelTexture = new THREE.CanvasTexture(canvas);
+        const labelMaterial = new THREE.MeshBasicMaterial({ map: labelTexture, transparent: true });
+        const labelGeometry = new THREE.PlaneGeometry(0.2, 0.025);
+        const label = new THREE.Mesh(labelGeometry, labelMaterial);
+        label.position.set(0, 0.012, -0.085); // Position on top edge of palette
+        label.rotation.x = -Math.PI / 2;
+        palette.add(label);
+
+        this.scene.add(palette);
+        
+        if (isLocalPlayer) {
+            this.localPaletteObject = palette;
+        }
+        
+        console.log(`Paint palette created for ${clientId} with ${colors.length} colors and brush toggle switch`);
         return palette;
     }
 
@@ -107,9 +133,9 @@ export class PaletteManager {
         this.brushEnabled = !this.brushEnabled;
         console.log(`Brush ${this.brushEnabled ? 'enabled' : 'disabled'}`);
         
-        // Update toggle switch visual
-        if (this.paletteObject) {
-            this.paletteObject.children[0].children.forEach(item => {
+        // Update toggle switch visual on the local palette
+        if (this.localPaletteObject) {
+            this.localPaletteObject.traverse(item => {
                 if (item.userData.type === 'brushToggle') {
                     item.material.color.setHex(this.brushEnabled ? 0x00ff00 : 0xff0000);
                 }
@@ -122,61 +148,71 @@ export class PaletteManager {
         }));
     }
 
-    checkFingerTouchColorSelection(handedness, fingerTipPosition) {
+    checkFingerTouchColorSelection(handedness, fingerTipPosition, allPalettes) {
         const touchThreshold = 0.02; // Distance threshold for touch detection
         
-        if (!this.paletteObject) return;
-        
-        // Check if finger tip is near the palette
-        const paletteDistance = fingerTipPosition.distanceTo(this.paletteObject.position);
-        if (paletteDistance < 0.3) {
-            // Check each color swatch and toggle switch
-            this.paletteObject.children[0].children.forEach(item => {
-                if (item.userData.type === 'colorSwatch') {
-                    const worldPos = new THREE.Vector3();
-                    item.getWorldPosition(worldPos);
-                    
-                    const swatchDistance = fingerTipPosition.distanceTo(worldPos);
-                    if (swatchDistance < touchThreshold) {
-                        // Check if this is a new touch (not continuous touching)
-                        const touchKey = `${handedness}_${item.userData.color}`;
-                        const lastTouchTime = this.lastColorTouch.get(touchKey) || 0;
-                        const now = Date.now();
+        allPalettes.forEach(palette => {
+            if (!palette) return;
+
+            // Only allow interaction with local palette
+            const isLocal = this.localPaletteObject === palette;
+            if (!isLocal) return;
+            
+            // Check if finger tip is near the palette
+            const paletteDistance = fingerTipPosition.distanceTo(palette.position);
+            if (paletteDistance < 0.3) {
+                // Check each color swatch and toggle switch
+                palette.children[0].children.forEach(item => {
+                    if (item.userData.type === 'colorSwatch') {
+                        const worldPos = new THREE.Vector3();
+                        item.getWorldPosition(worldPos);
                         
-                        // Only trigger color selection if enough time has passed since last touch
-                        if (now - lastTouchTime > 300) { // 300ms cooldown
-                            console.log(`${handedness} finger touched color swatch: #${item.userData.color.toString(16).padStart(6, '0')}`);
-                            this.selectColor(item.userData.color);
-                            this.lastColorTouch.set(touchKey, now);
+                        const swatchDistance = fingerTipPosition.distanceTo(worldPos);
+                        if (swatchDistance < touchThreshold) {
+                            // Check if this is a new touch (not continuous touching)
+                            const touchKey = `${handedness}_${item.userData.color}`;
+                            const lastTouchTime = this.lastColorTouch.get(touchKey) || 0;
+                            const now = Date.now();
+                            
+                            // Only trigger color selection if enough time has passed since last touch
+                            if (now - lastTouchTime > 300) { // 300ms cooldown
+                                console.log(`${handedness} finger touched color swatch: #${item.userData.color.toString(16).padStart(6, '0')}`);
+                                this.selectColor(item.userData.color);
+                                this.lastColorTouch.set(touchKey, now);
+                            }
+                        }
+                    } else if (item.userData.type === 'brushToggle') {
+                        const worldPos = new THREE.Vector3();
+                        item.getWorldPosition(worldPos);
+                        
+                        const toggleDistance = fingerTipPosition.distanceTo(worldPos);
+                        if (toggleDistance < touchThreshold) {
+                            // Check if this is a new touch (not continuous touching)
+                            const touchKey = `${handedness}_brushToggle`;
+                            const lastTouchTime = this.lastToggleTouch.get(touchKey) || 0;
+                            const now = Date.now();
+                            
+                            // Only trigger toggle if enough time has passed since last touch
+                            if (now - lastTouchTime > 300) { // 300ms cooldown
+                                this.toggleBrush();
+                                this.lastToggleTouch.set(touchKey, now);
+                            }
                         }
                     }
-                } else if (item.userData.type === 'brushToggle') {
-                    const worldPos = new THREE.Vector3();
-                    item.getWorldPosition(worldPos);
-                    
-                    const toggleDistance = fingerTipPosition.distanceTo(worldPos);
-                    if (toggleDistance < touchThreshold) {
-                        // Check if this is a new touch (not continuous touching)
-                        const touchKey = `${handedness}_brushToggle`;
-                        const lastTouchTime = this.lastToggleTouch.get(touchKey) || 0;
-                        const now = Date.now();
-                        
-                        // Only trigger toggle if enough time has passed since last touch
-                        if (now - lastTouchTime > 300) { // 300ms cooldown
-                            this.toggleBrush();
-                            this.lastToggleTouch.set(touchKey, now);
-                        }
-                    }
-                }
-            });
-        }
+                });
+            }
+        });
     }
 
-    checkColorSwatchTap(position) {
-        if (!this.paletteObject) return;
+    checkColorSwatchTap(palette, position) {
+        if (!palette) return;
+
+        // Only allow interaction with local palette
+        const isLocal = this.localPaletteObject === palette;
+        if (!isLocal) return;
         
         // Check if tapping near a color swatch or brush toggle
-        this.paletteObject.children[0].children.forEach(item => {
+        palette.children[0].children.forEach(item => {
             if (item.userData.type === 'colorSwatch') {
                 const worldPos = new THREE.Vector3();
                 item.getWorldPosition(worldPos);
@@ -204,6 +240,6 @@ export class PaletteManager {
     }
 
     getPaletteObject() {
-        return this.paletteObject;
+        return this.localPaletteObject;
     }
 }

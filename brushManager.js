@@ -6,7 +6,7 @@ export class BrushManager {
         this.brushObject = null;
     }
 
-    createPaintBrush() {
+    createPaintBrush(clientId, isLocalPlayer) {
         const brushGroup = new THREE.Group();
         
         // Brush handle
@@ -33,19 +33,22 @@ export class BrushManager {
         // Rotate the brush to be held more naturally like a pencil
         brushGroup.rotation.x = Math.PI / 2.5 + Math.PI;
         
-        brushGroup.position.set(-0.2, 1.0, -0.3); // Moved closer to player
+        brushGroup.position.set(isLocalPlayer ? -0.2 : 9999, isLocalPlayer ? 1.0 : 9999, isLocalPlayer ? -0.3 : 9999); // Position local player's brush, hide others initially
         brushGroup.userData = { 
             type: 'paintbrush', 
             grabbable: true,
             hasPaint: false,
             paintColor: 0xff0000,
-            tipOffset: new THREE.Vector3(0, 0.135, 0) // Define tip offset for drawing
+            tipOffset: new THREE.Vector3(0, 0.135, 0), // Define tip offset for drawing
+            clientId: clientId
         };
         
         this.scene.add(brushGroup);
-        this.brushObject = brushGroup;
+        if (isLocalPlayer) {
+            this.brushObject = brushGroup;
+        }
         
-        console.log('Paint brush created');
+        console.log(`Paint brush created for ${clientId}`);
         return brushGroup;
     }
 

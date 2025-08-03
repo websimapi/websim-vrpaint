@@ -8,30 +8,97 @@ export class InteractiveObjects {
     constructor(scene, controllerManager) {
         this.scene = scene;
         this.controllerManager = controllerManager;
-        this.objects = [];
-        
+        this.allInteractiveObjects = [];
+        this.playerTools = new Map(); // Map<clientId, {palette: object, brush: object}>
+
         // Initialize managers
         this.paletteManager = new PaletteManager(scene);
         this.brushManager = new BrushManager(scene);
         this.drawingManager = new DrawingManager(scene);
         this.interactionManager = new InteractionManager(scene);
         
-        // Create objects
-        this.createObjects();
+        // Don't create objects immediately, wait for multiplayer connection
         this.setupEventListeners();
     }
 
-    createObjects() {
+    createPlayerTools(clientId, username) {
+        if (this.playerTools.has(clientId)) return;
+
+        console.log(`Creating tools for ${username} (${clientId})`);
+
+        const isLocalPlayer = this.drawingManager.multiplayerManager?.room?.clientId === clientId;
+
         // Create palette and brush using managers
-        const palette = this.paletteManager.createPaintPalette();
-        const brush = this.brushManager.createPaintBrush();
+        const palette = this.paletteManager.createPaintPalette(clientId, username, isLocalPlayer);
+        const brush = this.brushManager.createPaintBrush(clientId, isLocalPlayer);
         
-        this.objects.push(palette);
-        this.objects.push(brush);
+        this.allInteractiveObjects.push(palette, brush);
+        this.playerTools.set(clientId, { palette, brush });
+    }
+    
+    removePlayerTools(clientId) {
+        if (!this.playerTools.has(clientId)) return;
+
+        console.log(`Removing tools for client ${clientId}`);
+        const tools = this.playerTools.get(clientId);
+
+        this.scene.remove(tools.palette);
+        this.scene.remove(tools.brush);
+
+        // Clean up geometries and materials if they exist
+        tools.palette.traverse(child => {
+            if (child.isMesh) {
+                child.geometry.dispose();
+                child.material.dispose();
+            }
+        });
+        tools.brush.traverse(child => {
+            if (child.isMesh) {
+                child.geometry.dispose();
+                child.material.dispose();
+            }
+        });
+
+        this.allInteractiveObjects = this.allInteractiveObjects.filter(obj => 
+            obj !== tools.palette && obj !== tools.brush
+        );
+
+        this.playerTools.delete(clientId);
+    }
+    
+    updateRemoteObject(data) {
+        const tools = this.playerTools.get(data.clientId);
+        if (!tools) return;
+
+        let objectToUpdate;
+        if (data.objectType === 'palette') {
+            objectToUpdate = tools.palette;
+        } else if (data.objectType === 'paintbrush') {
+            objectToUpdate = tools.brush;
+        }
+
+        if (objectToUpdate) {
+            objectToUpdate.position.set(data.position.x, data.position.y, data.position.z);
+            objectToUpdate.quaternion.set(data.quaternion.x, data.quaternion.y, data.quaternion.z, data.quaternion.w);
+        }
+    }
+
+    hasPlayerTools(clientId) {
+        return this.playerTools.has(clientId);
+    }
+
+    getPlayerToolIds() {
+        return Array.from(this.playerTools.keys());
+    }
+
+    createObjects() {
+        // This method is no longer used for initial creation.
+        // Kept for potential future use if needed.
     }
 
     setMultiplayerManager(multiplayerManager) {
         this.drawingManager.setMultiplayerManager(multiplayerManager);
+        this.interactionManager.setMultiplayerManager(multiplayerManager);
     }
 
     setupEventListeners() {
@@ -113,7 +180,7 @@ export class InteractiveObjects {
     }
 
     onGrab(handedness, inputType, detail) {
-        this.interactionManager.onGrab(handedness, inputType, detail, this.objects);
+        this.interactionManager.onGrab(handedness, inputType, detail, this.allInteractiveObjects);
     }
 
     onRelease(handedness, inputType) {
@@ -130,35 +197,39 @@ export class InteractiveObjects {
         // Only check for color taps if hand is not currently grabbing an object
         if (this.interactionManager.isGrabbing(handedness)) return;
 
-        // Check if position is near the palette
-        const palette = this.paletteManager.getPaletteObject();
-        if (palette) {
-            const distance = position.distanceTo(palette.position);
-            if (distance < 0.3) {
-                this.paletteManager.checkColorSwatchTap(position);
+        // Check if position is near any of the palettes
+        this.playerTools.forEach((tools, clientId) => {
+            const palette = tools.palette;
+            if (palette) {
+                const distance = position.distanceTo(palette.position);
+                if (distance < 0.3) {
+                    this.paletteManager.checkColorSwatchTap(palette, position);
+                }
             }
-        }
+        });
     }
 
     checkFingerTouchColorSelection(handedness, fingerTipPosition) {
         // Only check for color touch if hand is not currently grabbing an object
         if (this.interactionManager.isGrabbing(handedness)) return;
 
-        this.paletteManager.checkFingerTouchColorSelection(handedness, fingerTipPosition);
+        this.paletteManager.checkFingerTouchColorSelection(handedness, fingerTipPosition, Array.from(this.playerTools.values()).map(t => t.palette));
     }
 
     checkForColorTap(handedness, position) {
         // Only check for color taps if hand is not currently grabbing the palette
         if (this.interactionManager.isGrabbing(handedness)) return;
         
-        // Check if position is near the palette
-        const palette = this.paletteManager.getPaletteObject();
-        if (palette) {
-            const distance = position.distanceTo(palette.position);
-            if (distance < 0.3) {
-                this.paletteManager.checkColorSwatchTap(position);
+        // Check if position is near any of the palettes
+         this.playerTools.forEach((tools, clientId) => {
+            const palette = tools.palette;
+            if (palette) {
+                const distance = position.distanceTo(palette.position);
+                if (distance < 0.3) {
+                     this.paletteManager.checkColorSwatchTap(palette, position);
+                }
             }
-        }
+        });
     }
 
     update(time) {
