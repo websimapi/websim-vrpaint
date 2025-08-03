@@ -63,19 +63,19 @@ class VRDemo {
     }
 
     setupDesktopControls() {
-        // Position camera for better desktop viewing
+        // Position camera for better overview of the scene for spectators
         const camera = this.sceneManager.getCamera();
-        camera.position.set(0, 1.6, 1.0);
+        camera.position.set(0, 3.0, 2.5); // Higher and further back for overview
         camera.lookAt(0, 1.0, -0.3);
 
-        // Add orbit controls for desktop users
+        // Add orbit controls for desktop spectators with wider range
         this.orbitControls = new OrbitControls(camera, this.sceneManager.getRenderer().domElement);
         this.orbitControls.target.set(0, 1.0, -0.3); // Look at palette/brush area
         this.orbitControls.enableDamping = true;
         this.orbitControls.dampingFactor = 0.05;
-        this.orbitControls.minDistance = 0.5;
-        this.orbitControls.maxDistance = 5.0;
-        this.orbitControls.maxPolarAngle = Math.PI * 0.75; // Prevent going too low
+        this.orbitControls.minDistance = 1.0; // Allow closer view
+        this.orbitControls.maxDistance = 10.0; // Allow much further back for overview
+        this.orbitControls.maxPolarAngle = Math.PI * 0.9; // Allow more vertical movement
         this.orbitControls.update();
 
         // Disable controls when in VR

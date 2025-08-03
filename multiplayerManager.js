@@ -8,14 +8,6 @@ export class MultiplayerManager {
         this.isVRMode = false;
         this.localPlayerPosition = { x: 0, y: 1.6, z: 0 };
         this.localPlayerRotation = { x: 0, y: 0, z: 0 };
-        this.desktopControls = {
-            mouseDown: false,
-            mousePosition: { x: 0, y: 0 },
-            drawing: false
-        };
-        this.currentDesktopColor = 0xff0000; // Default red for desktop drawing
-        
-        this.setupDesktopControls();
     }
 
     async initialize() {
@@ -25,11 +17,12 @@ export class MultiplayerManager {
             
             console.log('Multiplayer initialized. Client ID:', this.room.clientId);
             
-            // Set initial presence
+            // Set initial presence - desktop users are spectators
             this.room.updatePresence({
                 position: this.localPlayerPosition,
                 rotation: this.localPlayerRotation,
                 isVR: this.isVRMode,
+                isSpectator: !this.isVRMode, // Desktop users are spectators
                 drawing: false,
                 brushColor: 0xff0000,
                 timestamp: Date.now()
@@ -73,171 +66,8 @@ export class MultiplayerManager {
         }
     }
 
-    setupDesktopControls() {
-        if (!this.renderer.domElement) return;
-
-        const canvas = this.renderer.domElement;
-        
-        // Mouse controls for desktop drawing
-        canvas.addEventListener('mousedown', (event) => {
-            if (!this.isVRMode) {
-                this.desktopControls.mouseDown = true;
-                this.desktopControls.drawing = true;
-                this.updateMousePosition(event);
-                this.startDesktopDrawing();
-            }
-        });
-
-        canvas.addEventListener('mousemove', (event) => {
-            if (!this.isVRMode && this.desktopControls.mouseDown) {
-                this.updateMousePosition(event);
-                this.continueDesktopDrawing();
-            }
-        });
-
-        canvas.addEventListener('mouseup', () => {
-            if (!this.isVRMode && this.desktopControls.mouseDown) {
-                this.desktopControls.mouseDown = false;
-                this.desktopControls.drawing = false;
-                this.endDesktopDrawing();
-            }
-        });
-
-        // Touch controls for mobile
-        canvas.addEventListener('touchstart', (event) => {
-            if (!this.isVRMode) {
-                event.preventDefault();
-                this.desktopControls.mouseDown = true;
-                this.desktopControls.drawing = true;
-                this.updateTouchPosition(event);
-                this.startDesktopDrawing();
-            }
-        });
-
-        canvas.addEventListener('touchmove', (event) => {
-            if (!this.isVRMode && this.desktopControls.mouseDown) {
-                event.preventDefault();
-                this.updateTouchPosition(event);
-                this.continueDesktopDrawing();
-            }
-        });
-
-        canvas.addEventListener('touchend', (event) => {
-            if (!this.isVRMode && this.desktopControls.mouseDown) {
-                event.preventDefault();
-                this.desktopControls.mouseDown = false;
-                this.desktopControls.drawing = false;
-                this.endDesktopDrawing();
-            }
-        });
-
-        // Add color change controls for desktop
-        document.addEventListener('keydown', (event) => {
-            if (!this.isVRMode) {
-                // Number keys 1-9 for different colors
-                if (event.key >= '1' && event.key <= '9') {
-                    const colors = [
-                        0xff0000, 0x00ff00, 0x0000ff, 0xffff00, 
-                        0xff00ff, 0x00ffff, 0xff8000, 0x8000ff, 0x000000
-                    ];
-                    const colorIndex = parseInt(event.key) - 1;
-                    if (colors[colorIndex] !== undefined) {
-                        this.currentDesktopColor = colors[colorIndex];
-                        console.log(`Desktop color changed to: #${colors[colorIndex].toString(16).padStart(6, '0')}`);
-                    }
-                }
-            }
-        });
-    }
-
-    updateMousePosition(event) {
-        const rect = this.renderer.domElement.getBoundingClientRect();
-        this.desktopControls.mousePosition.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-        this.desktopControls.mousePosition.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-    }
-
-    updateTouchPosition(event) {
-        const rect = this.renderer.domElement.getBoundingClientRect();
-        const touch = event.touches[0];
-        this.desktopControls.mousePosition.x = ((touch.clientX - rect.left) / rect.width) * 2 - 1;
-        this.desktopControls.mousePosition.y = -((touch.clientY - rect.top) / rect.height) * 2 + 1;
-    }
-
-    getDesktopDrawingPosition() {
-        // Convert screen coordinates to world coordinates
-        const raycaster = new THREE.Raycaster();
-        raycaster.setFromCamera(this.desktopControls.mousePosition, this.camera);
-        
-        // Cast ray forward from camera to a drawing plane
-        const drawingPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0.5); // Plane at z = -0.5
-        const intersectionPoint = new THREE.Vector3();
-        
-        if (raycaster.ray.intersectPlane(drawingPlane, intersectionPoint)) {
-            return intersectionPoint;
-        }
-        
-        // Fallback: draw at fixed distance from camera
-        const direction = raycaster.ray.direction.clone();
-        const distance = 1.5; // Draw 1.5 meters in front of camera
-        const worldPos = this.camera.position.clone().add(direction.multiplyScalar(distance));
-        
-        return worldPos;
-    }
-
-    startDesktopDrawing() {
-        const position = this.getDesktopDrawingPosition();
-        const strokeId = `${this.room.clientId}_${Date.now()}`;
-        const color = this.currentDesktopColor || 0xff0000;
-        
-        console.log('Desktop drawing started at:', position);
-        
-        // Broadcast stroke start
-        this.room.send({
-            type: "strokeStart",
-            strokeId,
-            position: { x: position.x, y: position.y, z: position.z },
-            color: color,
-            clientId: this.room.clientId,
-            username: this.room.peers[this.room.clientId]?.username || 'Unknown'
-        });
-
-        // Update local presence
-        this.room.updatePresence({
-            drawing: true,
-            currentStroke: strokeId,
-            drawingColor: color
-        });
-    }
-
-    continueDesktopDrawing() {
-        const position = this.getDesktopDrawingPosition();
-        
-        // Broadcast stroke point
-        this.room.send({
-            type: "strokePoint",
-            position: { x: position.x, y: position.y, z: position.z },
-            clientId: this.room.clientId
-        });
-    }
-
-    endDesktopDrawing() {
-        // Broadcast stroke end
-        this.room.send({
-            type: "strokeEnd",
-            clientId: this.room.clientId
-        });
-
-        // Update local presence
-        this.room.updatePresence({
-            drawing: false,
-            currentStroke: null
-        });
-    }
-
     handleRemoteStrokeStart(data) {
-        if (data.clientId === this.room.clientId) return;
-        
-        // Create new stroke for remote player
+        // Desktop users can see all remote strokes (including from VR users)
         document.dispatchEvent(new CustomEvent('remoteStrokeStart', {
             detail: {
                 strokeId: data.strokeId,
@@ -250,9 +80,7 @@ export class MultiplayerManager {
     }
 
     handleRemoteStrokePoint(data) {
-        if (data.clientId === this.room.clientId) return;
-        
-        // Add point to remote stroke
+        // Desktop users can see all remote stroke points
         document.dispatchEvent(new CustomEvent('remoteStrokePoint', {
             detail: {
                 position: data.position,
@@ -262,9 +90,7 @@ export class MultiplayerManager {
     }
 
     handleRemoteStrokeEnd(data) {
-        if (data.clientId === this.room.clientId) return;
-        
-        // Finish remote stroke
+        // Desktop users can see remote stroke endings
         document.dispatchEvent(new CustomEvent('remoteStrokeEnd', {
             detail: {
                 clientId: data.clientId
@@ -297,11 +123,11 @@ export class MultiplayerManager {
         let avatar = this.playerAvatars.get(clientId);
         
         if (!avatar) {
-            // Create new avatar
-            avatar = this.createPlayerAvatar(peerData.username, playerData.isVR);
+            // Create new avatar - show different visual for spectators vs VR users
+            avatar = this.createPlayerAvatar(peerData.username, playerData.isVR, playerData.isSpectator);
             this.playerAvatars.set(clientId, avatar);
             this.scene.add(avatar);
-            console.log(`Created avatar for ${peerData.username} (${playerData.isVR ? 'VR' : 'Desktop'})`);
+            console.log(`Created avatar for ${peerData.username} (${playerData.isVR ? 'VR' : playerData.isSpectator ? 'Spectator' : 'Desktop'})`);
         }
 
         // Update avatar position
@@ -322,24 +148,30 @@ export class MultiplayerManager {
             );
         }
 
-        // Update drawing indicator
+        // Update drawing indicator (only VR users can draw now)
         const drawingIndicator = avatar.getObjectByName('drawingIndicator');
         if (drawingIndicator) {
-            drawingIndicator.visible = playerData.drawing || false;
+            drawingIndicator.visible = (playerData.drawing || false) && playerData.isVR;
         }
     }
 
-    createPlayerAvatar(username, isVR) {
+    createPlayerAvatar(username, isVR, isSpectator = false) {
         const avatarGroup = new THREE.Group();
         
-        // Head
+        // Head - different colors for different user types
         const headGeometry = new THREE.SphereGeometry(0.1, 8, 8);
-        const headMaterial = new THREE.MeshBasicMaterial({ color: 0x00ff00 });
+        let headColor = 0x00ff00; // Default green
+        if (isVR) {
+            headColor = 0x00ff00; // Green for VR users (can draw)
+        } else if (isSpectator) {
+            headColor = 0x0088ff; // Blue for spectators (desktop)
+        }
+        const headMaterial = new THREE.MeshBasicMaterial({ color: headColor });
         const head = new THREE.Mesh(headGeometry, headMaterial);
         head.position.y = 0.1;
         avatarGroup.add(head);
 
-        // Body (different for VR vs Desktop)
+        // Body (different for VR vs Spectator)
         if (isVR) {
             // VR user - show headset and controllers
             const headsetGeometry = new THREE.BoxGeometry(0.15, 0.08, 0.1);
@@ -348,7 +180,7 @@ export class MultiplayerManager {
             headset.position.y = 0.1;
             avatarGroup.add(headset);
         } else {
-            // Desktop user - show simple body
+            // Spectator - show simple body with different color
             const bodyGeometry = new THREE.CylinderGeometry(0.05, 0.08, 0.3, 8);
             const bodyMaterial = new THREE.MeshBasicMaterial({ color: 0x0088ff });
             const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
@@ -356,7 +188,7 @@ export class MultiplayerManager {
             avatarGroup.add(body);
         }
 
-        // Username label
+        // Username label with role indicator
         const canvas = document.createElement('canvas');
         const context = canvas.getContext('2d');
         canvas.width = 256;
@@ -364,32 +196,35 @@ export class MultiplayerManager {
         context.fillStyle = 'rgba(0,0,0,0.8)';
         context.fillRect(0, 0, canvas.width, canvas.height);
         context.fillStyle = 'white';
-        context.font = '24px Arial';
+        context.font = '18px Arial';
         context.textAlign = 'center';
-        context.fillText(username, canvas.width / 2, canvas.height / 2 + 8);
+        const role = isVR ? 'VR' : 'Spectator';
+        context.fillText(`${username} (${role})`, canvas.width / 2, canvas.height / 2 + 4);
         
         const labelTexture = new THREE.CanvasTexture(canvas);
         const labelMaterial = new THREE.MeshBasicMaterial({ 
             map: labelTexture, 
             transparent: true 
         });
-        const labelGeometry = new THREE.PlaneGeometry(0.5, 0.125);
+        const labelGeometry = new THREE.PlaneGeometry(0.6, 0.15);
         const label = new THREE.Mesh(labelGeometry, labelMaterial);
         label.position.y = 0.25;
         avatarGroup.add(label);
 
-        // Drawing indicator
-        const indicatorGeometry = new THREE.SphereGeometry(0.02, 8, 8);
-        const indicatorMaterial = new THREE.MeshBasicMaterial({ 
-            color: 0xff0000, 
-            transparent: true, 
-            opacity: 0.8 
-        });
-        const drawingIndicator = new THREE.Mesh(indicatorGeometry, indicatorMaterial);
-        drawingIndicator.name = 'drawingIndicator';
-        drawingIndicator.position.set(0.15, 0.1, 0);
-        drawingIndicator.visible = false;
-        avatarGroup.add(drawingIndicator);
+        // Drawing indicator (only for VR users)
+        if (isVR) {
+            const indicatorGeometry = new THREE.SphereGeometry(0.02, 8, 8);
+            const indicatorMaterial = new THREE.MeshBasicMaterial({ 
+                color: 0xff0000, 
+                transparent: true, 
+                opacity: 0.8 
+            });
+            const drawingIndicator = new THREE.Mesh(indicatorGeometry, indicatorMaterial);
+            drawingIndicator.name = 'drawingIndicator';
+            drawingIndicator.position.set(0.15, 0.1, 0);
+            drawingIndicator.visible = false;
+            avatarGroup.add(drawingIndicator);
+        }
 
         return avatarGroup;
     }
@@ -408,7 +243,8 @@ export class MultiplayerManager {
         
         // Update presence
         this.room.updatePresence({
-            isVR: isVR
+            isVR: isVR,
+            isSpectator: !isVR // Desktop users are spectators
         });
     }
 
@@ -430,34 +266,8 @@ export class MultiplayerManager {
         }
     }
 
-    broadcastStrokeStart(position, color, strokeId) {
-        this.room.send({
-            type: "strokeStart",
-            strokeId,
-            position: { x: position.x, y: position.y, z: position.z },
-            color,
-            clientId: this.room.clientId,
-            username: this.room.peers[this.room.clientId]?.username || 'Unknown'
-        });
-    }
-
-    broadcastStrokePoint(position) {
-        this.room.send({
-            type: "strokePoint",
-            position: { x: position.x, y: position.y, z: position.z },
-            clientId: this.room.clientId
-        });
-    }
-
-    broadcastStrokeEnd() {
-        this.room.send({
-            type: "strokeEnd",
-            clientId: this.room.clientId
-        });
-    }
-
     handleSharedDrawing(roomState) {
         // Handle shared drawing state updates if needed
-        // For now, we're using events for real-time drawing sync
+        // Desktop spectators can see but not create drawings
     }
 }
