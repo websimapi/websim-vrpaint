@@ -10,32 +10,20 @@ export class InteractiveObjects {
     }
 
     createOptimizedGridTerrain() {
-        // Create simple grid terrain - remove the transparent plane that causes z-fighting
-        const gridSize = 50; // Smaller grid for better performance
-        const divisions = 25; // Fewer divisions
+        // Create minimal grid with solid materials only
+        const gridSize = 20; // Much smaller for performance
+        const divisions = 10; // Fewer divisions
         
-        // Create wireframe grid with better colors for VR
-        const gridHelper = new THREE.GridHelper(gridSize, divisions, 0x666666, 0x444444);
-        gridHelper.position.y = 0;
+        // Create solid wireframe grid - no transparency
+        const gridHelper = new THREE.GridHelper(gridSize, divisions, 0x666666, 0x333333);
+        gridHelper.position.y = -0.1; // Slightly below zero to prevent z-fighting
+        gridHelper.material.transparent = false;
+        gridHelper.material.opacity = 1.0;
+        gridHelper.material.depthTest = true;
+        gridHelper.material.depthWrite = true;
         this.scene.add(gridHelper);
         
-        // Remove the transparent plane entirely to prevent z-fighting artifacts
-        // const planeGeometry = new THREE.PlaneGeometry(gridSize, gridSize);
-        // const planeMaterial = new THREE.MeshStandardMaterial({ 
-        //     color: 0x333333,
-        //     roughness: 0.8,
-        //     transparent: true,
-        //     opacity: 0.3
-        // });
-        // 
-        // const plane = new THREE.Mesh(planeGeometry, planeMaterial);
-        // plane.rotation.x = -Math.PI / 2;
-        // plane.position.y = -0.01;
-        // plane.receiveShadow = true;
-        // 
-        // this.scene.add(plane);
-        
-        console.log('Simplified grid terrain created without transparent plane');
+        console.log('Ultra-simplified grid terrain created with no transparency');
     }
 
     update(time) {
