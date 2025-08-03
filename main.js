@@ -16,6 +16,10 @@ class VRDemo {
         this.debugPanel = null;
         this.multiplayerManager = null;
         
+        // VR session management
+        this.vrButtonCreated = false;
+        this.isVRSessionActive = false;
+        
         // Debug tracking
         this.lastInputTime = Date.now();
         this.lastFrameTime = 0;
@@ -76,17 +80,35 @@ class VRDemo {
     }
 
     setupVR() {
-        const vrButton = VRButton.createButton(this.sceneManager.getRenderer());
+        // Prevent creating multiple VR buttons
+        if (this.vrButtonCreated) {
+            console.log('VR button already created, skipping...');
+            return;
+        }
+
+        const renderer = this.sceneManager.getRenderer();
+        
+        // Check if there's already an active session
+        if (renderer.xr.getSession()) {
+            console.log('VR session already active, not creating new button');
+            this.isVRSessionActive = true;
+            return;
+        }
+
+        const vrButton = VRButton.createButton(renderer);
         document.body.appendChild(vrButton);
+        this.vrButtonCreated = true;
         
         // Add session event listeners
-        this.sceneManager.getRenderer().xr.addEventListener('sessionstart', () => {
+        renderer.xr.addEventListener('sessionstart', () => {
+            this.isVRSessionActive = true;
             this.debugPanel.updateSessionStatus('VR Session Active');
             this.multiplayerManager.updateVRMode(true);
             console.log('VR Session Started');
         });
         
-        this.sceneManager.getRenderer().xr.addEventListener('sessionend', () => {
+        renderer.xr.addEventListener('sessionend', () => {
+            this.isVRSessionActive = false;
             this.debugPanel.updateSessionStatus('VR Session Ended');
             this.multiplayerManager.updateVRMode(false);
             console.log('VR Session Ended');
@@ -106,7 +128,7 @@ class VRDemo {
                     statusEl.className = 'supported';
                     // VR is supported, remove desktop-only class to show UI
                     document.body.classList.remove('desktop-only');
-                    // Setup VR button for VR-capable users
+                    // Setup VR button for VR-capable users (with proper session management)
                     this.setupVR();
                 } else {
                     statusEl.textContent = 'WebXR VR not supported. Desktop mode enabled.';
@@ -114,6 +136,11 @@ class VRDemo {
                     // Keep desktop-only class, UI remains hidden, but ensure canvas is visible
                     this.ensureCanvasVisible();
                 }
+            }).catch((error) => {
+                console.error('Error checking WebXR support:', error);
+                statusEl.textContent = 'Error checking VR support. Desktop mode enabled.';
+                statusEl.className = 'not-supported';
+                this.ensureCanvasVisible();
             });
         } else {
             statusEl.textContent = 'WebXR not available. Desktop mode enabled.';
@@ -142,7 +169,7 @@ class VRDemo {
         const deltaTime = this.lastFrameTime > 0 ? (time - this.lastFrameTime) / 1000 : 0;
         this.lastFrameTime = time;
 
-        if (frame) {
+        if (frame && this.isVRSessionActive) {
             // Update debug panel
             this.debugPanel.update(frame, this.sceneManager.getRenderer().xr);
             
