@@ -88,21 +88,21 @@ export class InteractiveObjects {
             swatchGroup.add(swatch);
         });
         
-        // Add brush toggle switch on the right side
-        const switchBase = new THREE.CylinderGeometry(0.02, 0.02, 0.008, 16);
+        // Add brush toggle switch in the bottom right corner
+        const switchBase = new THREE.CircleGeometry(0.02, 16);
         const switchBaseMaterial = new THREE.MeshBasicMaterial({ color: 0x333333 });
         const switchBaseItem = new THREE.Mesh(switchBase, switchBaseMaterial);
         switchBaseItem.rotation.x = -Math.PI / 2;
-        switchBaseItem.position.set(0.12, 0.011, 0);
+        switchBaseItem.position.set(0.12, 0.011, 0.08);
         
         // Toggle indicator (changes color based on state)
-        const switchIndicator = new THREE.CylinderGeometry(0.015, 0.015, 0.012, 16);
+        const switchIndicator = new THREE.CircleGeometry(0.015, 16);
         const switchIndicatorMaterial = new THREE.MeshBasicMaterial({ 
             color: this.brushEnabled ? 0x00ff00 : 0xff0000 
         });
         const switchIndicatorItem = new THREE.Mesh(switchIndicator, switchIndicatorMaterial);
         switchIndicatorItem.rotation.x = -Math.PI / 2;
-        switchIndicatorItem.position.set(0.12, 0.013, 0);
+        switchIndicatorItem.position.set(0.12, 0.013, 0.08);
         switchIndicatorItem.userData = { 
             type: 'brushToggle', 
             interactable: true 
