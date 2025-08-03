@@ -61,6 +61,9 @@ export class InteractiveObjects {
             const swatchMaterial = new THREE.MeshBasicMaterial({ color: color });
             const swatch = new THREE.Mesh(swatchGeometry, swatchMaterial);
             
+            // Rotate swatch to lay flat on the palette surface (90 degrees around X axis)
+            swatch.rotation.x = -Math.PI / 2;
+            
             // Arrange in 2 rows of 5
             const row = Math.floor(index / 5);
             const col = index % 5;
@@ -141,6 +144,14 @@ export class InteractiveObjects {
             this.onRelease(event.detail.handedness, 'hand');
         });
 
+        // Listen for quick tap events for color selection
+        document.addEventListener('handPinch', (event) => {
+            // Quick tap detection - check if near palette but don't grab it
+            setTimeout(() => {
+                this.checkForColorTap(event.detail.handedness, event.detail.position);
+            }, 50); // Small delay to see if it's a quick tap vs hold
+        });
+
         // Listen for remote drawing events
         document.addEventListener('remoteStrokeStart', (event) => {
             this.handleRemoteStrokeStart(event.detail);
@@ -177,10 +188,8 @@ export class InteractiveObjects {
             this.grabbedObjects.set(handedness, closestObject);
             console.log(`${handedness} grabbed ${closestObject.userData.type}`);
             
-            // Special handling for color swatch interaction
-            if (closestObject.userData.type === 'palette') {
-                this.checkColorSwatchInteraction(grabPosition, closestObject);
-            }
+            // Remove color swatch interaction from grab - palette is just for moving now
+            // Color selection will be handled by tap detection
         }
     }
 
@@ -198,14 +207,29 @@ export class InteractiveObjects {
         }
     }
 
-    checkColorSwatchInteraction(position, palette) {
-        // Check if grabbing near a color swatch
+    checkForColorTap(handedness, position) {
+        // Only check for color taps if hand is not currently grabbing the palette
+        if (this.grabbedObjects.has(handedness)) return;
+        
+        // Check if position is near the palette
+        this.objects.forEach(obj => {
+            if (obj.userData.type === 'palette') {
+                const distance = position.distanceTo(obj.position);
+                if (distance < 0.3) {
+                    this.checkColorSwatchTap(position, obj);
+                }
+            }
+        });
+    }
+
+    checkColorSwatchTap(position, palette) {
+        // Check if tapping near a color swatch
         palette.children[0].children.forEach(swatch => {
             if (swatch.userData.type === 'colorSwatch') {
                 const worldPos = new THREE.Vector3();
                 swatch.getWorldPosition(worldPos);
                 
-                if (position.distanceTo(worldPos) < 0.05) {
+                if (position.distanceTo(worldPos) < 0.04) { // Slightly smaller distance for more precise tapping
                     this.selectColor(swatch.userData.color);
                 }
             }
