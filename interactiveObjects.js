@@ -10,6 +10,7 @@ export class InteractiveObjects {
         this.controllerManager = controllerManager;
         this.allInteractiveObjects = [];
         this.playerTools = new Map(); // Map<clientId, {palette: object, brush: object}>
+        this.multiplayerManager = null;
 
         // Initialize managers
         this.paletteManager = new PaletteManager(scene);
@@ -21,16 +22,21 @@ export class InteractiveObjects {
         this.setupEventListeners();
     }
 
-    createPlayerTools(clientId, username) {
+    createPlayerTools(clientId, username, playerPosition = null) {
         if (this.playerTools.has(clientId)) return;
 
         console.log(`Creating tools for ${username} (${clientId})`);
 
-        const isLocalPlayer = this.drawingManager.multiplayerManager?.room?.clientId === clientId;
+        const isLocalPlayer = this.multiplayerManager?.room?.clientId === clientId;
 
         // Create palette and brush using managers
         const palette = this.paletteManager.createPaintPalette(clientId, username, isLocalPlayer);
         const brush = this.brushManager.createPaintBrush(clientId, isLocalPlayer);
+
+        if (!isLocalPlayer && playerPosition) {
+            palette.position.set(playerPosition.x + 0.2, playerPosition.y, playerPosition.z - 0.3);
+            brush.position.set(playerPosition.x - 0.2, playerPosition.y, playerPosition.z - 0.3);
+        }
         
         this.allInteractiveObjects.push(palette, brush);
         this.playerTools.set(clientId, { palette, brush });
@@ -97,6 +103,7 @@ export class InteractiveObjects {
     }
 
     setMultiplayerManager(multiplayerManager) {
+        this.multiplayerManager = multiplayerManager;
         this.drawingManager.setMultiplayerManager(multiplayerManager);
         this.interactionManager.setMultiplayerManager(multiplayerManager);
     }

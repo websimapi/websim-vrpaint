@@ -40,6 +40,7 @@ export class MultiplayerManager {
             console.log('Multiplayer initialized. Client ID:', this.room.clientId);
             
             // Create local player's tools
+            this.interactiveObjects.setMultiplayerManager(this);
             this.interactiveObjects.createPlayerTools(this.room.clientId, this.room.peers[this.room.clientId]?.username || 'Me');
 
             // Set initial presence
@@ -115,7 +116,8 @@ export class MultiplayerManager {
         Object.keys(presence).forEach(clientId => {
             if (clientId !== this.room.clientId && !this.interactiveObjects.hasPlayerTools(clientId)) {
                 const username = this.room.peers[clientId]?.username || `User_${clientId.slice(-4)}`;
-                this.interactiveObjects.createPlayerTools(clientId, username);
+                const playerData = presence[clientId];
+                this.interactiveObjects.createPlayerTools(clientId, username, playerData.position);
             }
         });
 
