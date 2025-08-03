@@ -147,6 +147,10 @@ export class HandTracking {
             (indexPos.z + thumbPos.z) / 2
         );
 
+        // Add finger touch detection for color selection
+        const indexTipPosition = new THREE.Vector3(indexPos.x, indexPos.y, indexPos.z);
+        this.detectFingerTouch(handedness, indexTipPosition, interactiveObjects);
+
         if (isPinching && !wasPinching) {
             // Pinch started
             this.pinchStartTime.set(handedness, currentTime);
@@ -195,6 +199,11 @@ export class HandTracking {
 
         // Update pinch state
         this.pinchStates.set(handedness, isPinching);
+    }
+
+    detectFingerTouch(handedness, fingerTipPosition, interactiveObjects) {
+        // Check if finger tip is touching a color swatch
+        interactiveObjects.checkFingerTouchColorSelection(handedness, fingerTipPosition);
     }
 
     detectGrabGesture(handedness, indexPose, thumbPose, indexProximalPose, interactiveObjects) {

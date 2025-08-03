@@ -250,6 +250,49 @@ export class InteractiveObjects {
         });
     }
 
+    checkFingerTouchColorSelection(handedness, fingerTipPosition) {
+        // Only check for color touch if hand is not currently grabbing an object
+        if (this.grabbedObjects.has(handedness)) return;
+
+        const touchThreshold = 0.02; // Distance threshold for touch detection
+        
+        // Check if finger tip is near the palette
+        this.objects.forEach(obj => {
+            if (obj.userData.type === 'palette') {
+                const paletteDistance = fingerTipPosition.distanceTo(obj.position);
+                if (paletteDistance < 0.3) {
+                    // Check each color swatch
+                    obj.children[0].children.forEach(swatch => {
+                        if (swatch.userData.type === 'colorSwatch') {
+                            const worldPos = new THREE.Vector3();
+                            swatch.getWorldPosition(worldPos);
+                            
+                            const swatchDistance = fingerTipPosition.distanceTo(worldPos);
+                            if (swatchDistance < touchThreshold) {
+                                // Check if this is a new touch (not continuous touching)
+                                const touchKey = `${handedness}_${swatch.userData.color}`;
+                                const lastTouchTime = this.lastColorTouch?.get(touchKey) || 0;
+                                const now = Date.now();
+                                
+                                // Only trigger color selection if enough time has passed since last touch
+                                if (now - lastTouchTime > 300) { // 300ms cooldown
+                                    console.log(`${handedness} finger touched color swatch: #${swatch.userData.color.toString(16).padStart(6, '0')}`);
+                                    this.selectColor(swatch.userData.color);
+                                    
+                                    // Store last touch time
+                                    if (!this.lastColorTouch) {
+                                        this.lastColorTouch = new Map();
+                                    }
+                                    this.lastColorTouch.set(touchKey, now);
+                                }
+                            }
+                        }
+                    });
+                }
+            }
+        });
+    }
+
     checkForColorTap(handedness, position) {
         // Only check for color taps if hand is not currently grabbing the palette
         if (this.grabbedObjects.has(handedness)) return;
