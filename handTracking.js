@@ -28,7 +28,7 @@ export class HandTracking {
         const indexTip = hand.get('index-finger-tip');
         const thumbTip = hand.get('thumb-tip');
         const wrist = hand.get('wrist');
-        const indexProximal = hand.get('index-finger-proximal');
+        const indexProximal = hand.get('index-finger-phalanx-proximal');
 
         if (indexTip && thumbTip && wrist) {
             const refSpace = xr.getReferenceSpace();
