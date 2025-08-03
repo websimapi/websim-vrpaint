@@ -3,7 +3,10 @@ import * as THREE from 'three';
 export class HandTracking {
     constructor() {
         this.pinchStates = new Map(); // Track pinch state for each hand
-        this.pinchThreshold = 0.03; // Distance threshold for pinch detection
+        this.pinchThreshold = 0.04; // Distance threshold for pinch detection
+        this.lastPinchPositions = new Map(); // Store last pinch positions
+        this.pinchStartTime = new Map(); // Track when pinch started
+        this.minPinchDuration = 100; // Minimum pinch duration in ms
     }
 
     update(frame, xr, interactiveObjects) {
@@ -25,12 +28,14 @@ export class HandTracking {
         const indexTip = hand.get('index-finger-tip');
         const thumbTip = hand.get('thumb-tip');
         const wrist = hand.get('wrist');
+        const indexProximal = hand.get('index-finger-proximal');
 
         if (indexTip && thumbTip && wrist) {
             const refSpace = xr.getReferenceSpace();
             const indexPose = frame.getJointPose(indexTip, refSpace);
             const thumbPose = frame.getJointPose(thumbTip, refSpace);
             const wristPose = frame.getJointPose(wrist, refSpace);
+            const indexProximalPose = indexProximal ? frame.getJointPose(indexProximal, refSpace) : null;
 
             if (indexPose && thumbPose && wristPose) {
                 this.detectPinchGesture(
@@ -42,6 +47,9 @@ export class HandTracking {
                 );
                 
                 this.detectPointingGesture(handedness, indexPose, wristPose);
+                
+                // Enhanced grab detection
+                this.detectGrabGesture(handedness, indexPose, thumbPose, indexProximalPose, interactiveObjects);
             }
         }
     }
@@ -58,28 +66,96 @@ export class HandTracking {
 
         const wasPinching = this.pinchStates.get(handedness) || false;
         const isPinching = distance < this.pinchThreshold;
+        const currentTime = Date.now();
+
+        // Calculate pinch position (midpoint between fingers)
+        const pinchPosition = new THREE.Vector3(
+            (indexPos.x + thumbPos.x) / 2,
+            (indexPos.y + thumbPos.y) / 2,
+            (indexPos.z + thumbPos.z) / 2
+        );
 
         if (isPinching && !wasPinching) {
             // Pinch started
-            console.log(`${handedness} hand pinch started`);
+            this.pinchStartTime.set(handedness, currentTime);
+            this.lastPinchPositions.set(handedness, pinchPosition.clone());
             
-            // Calculate pinch position (midpoint between fingers)
-            const pinchPosition = new THREE.Vector3(
-                (indexPos.x + thumbPos.x) / 2,
-                (indexPos.y + thumbPos.y) / 2,
-                (indexPos.z + thumbPos.z) / 2
-            );
+            console.log(`${handedness} hand pinch started at distance: ${distance.toFixed(4)}`);
             
-            // Trigger interaction with nearby objects
-            interactiveObjects.onPinchInteraction(pinchPosition);
+            // Dispatch pinch start event
+            document.dispatchEvent(new CustomEvent('handPinch', {
+                detail: { 
+                    handedness, 
+                    position: pinchPosition.clone(),
+                    strength: this.getPinchStrength(indexPose, thumbPose),
+                    timestamp: currentTime
+                }
+            }));
             
         } else if (!isPinching && wasPinching) {
-            // Pinch ended
-            console.log(`${handedness} hand pinch ended`);
+            // Pinch ended - check duration
+            const pinchStartTime = this.pinchStartTime.get(handedness) || currentTime;
+            const pinchDuration = currentTime - pinchStartTime;
+            
+            console.log(`${handedness} hand pinch ended after ${pinchDuration}ms`);
+            
+            // Only trigger release if pinch was held for minimum duration
+            if (pinchDuration >= this.minPinchDuration) {
+                document.dispatchEvent(new CustomEvent('handPinchEnd', {
+                    detail: { 
+                        handedness,
+                        duration: pinchDuration,
+                        timestamp: currentTime
+                    }
+                }));
+            }
+            
+            this.pinchStartTime.delete(handedness);
+            
+        } else if (isPinching && wasPinching) {
+            // Pinch continuing - update position
+            this.lastPinchPositions.set(handedness, pinchPosition.clone());
+            
+            // Trigger continuous interaction
+            interactiveObjects.onPinchInteraction(pinchPosition, handedness);
         }
 
         // Update pinch state
         this.pinchStates.set(handedness, isPinching);
+    }
+
+    detectGrabGesture(handedness, indexPose, thumbPose, indexProximalPose, interactiveObjects) {
+        // Enhanced grab detection using multiple finger joints
+        if (!indexProximalPose) return;
+
+        const indexTip = indexPose.transform.position;
+        const thumbTip = thumbPose.transform.position;
+        const indexProximal = indexProximalPose.transform.position;
+
+        // Calculate finger curl (how bent the index finger is)
+        const fingerLength = Math.sqrt(
+            Math.pow(indexTip.x - indexProximal.x, 2) +
+            Math.pow(indexTip.y - indexProximal.y, 2) +
+            Math.pow(indexTip.z - indexProximal.z, 2)
+        );
+
+        // Calculate pinch distance
+        const pinchDistance = Math.sqrt(
+            Math.pow(indexTip.x - thumbTip.x, 2) +
+            Math.pow(indexTip.y - thumbTip.y, 2) +
+            Math.pow(indexTip.z - thumbTip.z, 2)
+        );
+
+        // Grab is detected when fingers are close together and finger is curled
+        const isGrabbing = pinchDistance < this.pinchThreshold * 1.5 && fingerLength < 0.08;
+        const wasGrabbing = this.pinchStates.get(`${handedness}_grab`) || false;
+
+        if (isGrabbing && !wasGrabbing) {
+            console.log(`${handedness} hand grab gesture detected`);
+            // Could add additional grab-specific logic here
+        }
+
+        this.pinchStates.set(`${handedness}_grab`, isGrabbing);
     }
 
     detectPointingGesture(handedness, indexPose, wristPose) {
@@ -102,10 +178,6 @@ export class HandTracking {
         }
     }
 
-    isPinching(handedness) {
-        return this.pinchStates.get(handedness) || false;
-    }
-
     getPinchStrength(indexPose, thumbPose) {
         const indexPos = indexPose.transform.position;
         const thumbPos = thumbPose.transform.position;
@@ -116,7 +188,14 @@ export class HandTracking {
         const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
         
         // Return normalized pinch strength (0 = not pinching, 1 = full pinch)
-        return Math.max(0, 1 - (distance / this.pinchThreshold));
+        return Math.max(0, Math.min(1, 1 - (distance / this.pinchThreshold)));
+    }
+
+    isPinching(handedness) {
+        return this.pinchStates.get(handedness) || false;
+    }
+
+    getLastPinchPosition(handedness) {
+        return this.lastPinchPositions.get(handedness);
     }
 }
-

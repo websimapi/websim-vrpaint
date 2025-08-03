@@ -6,7 +6,9 @@ export class InteractiveObjects {
         this.controllerManager = controllerManager;
         this.objects = [];
         this.selectedObjects = new Map();
+        this.handGrabbedObjects = new Map();
         this.raycaster = new THREE.Raycaster();
+        this.grabDistance = 0.5; // Maximum distance for hand grabs
         
         this.createInteractiveObjects();
         this.setupEventListeners();
@@ -76,67 +78,113 @@ export class InteractiveObjects {
         document.addEventListener('vrColorChange', (event) => {
             this.changeRandomObjectColor();
         });
+
+        // Listen for hand pinch events
+        document.addEventListener('handPinch', (event) => {
+            this.onHandPinchStart(event.detail.handedness, event.detail.position);
+        });
+
+        document.addEventListener('handPinchEnd', (event) => {
+            this.onHandPinchEnd(event.detail.handedness);
+        });
     }
 
     update(time) {
         // Animate floating objects
         this.objects.forEach(obj => {
-            if (obj.userData.floating) {
+            if (obj.userData.floating && !this.isObjectGrabbed(obj)) {
                 obj.position.y = obj.userData.originalPosition.y + 
                     Math.sin(time * 0.001 * obj.userData.floatSpeed) * 0.5;
                 obj.rotation.y += 0.01;
             }
         });
 
-        // Update selected objects
+        // Update controller-selected objects with improved positioning
         this.selectedObjects.forEach((data, controllerId) => {
             if (data.object && data.controller) {
-                // Move object with controller
-                data.object.position.copy(data.controller.position);
-                data.object.quaternion.copy(data.controller.quaternion);
+                // Smooth interpolation for better grab feel
+                const targetPosition = new THREE.Vector3();
+                const targetQuaternion = new THREE.Quaternion();
+                
+                // Offset the object slightly forward from the controller
+                targetPosition.copy(data.controller.position);
+                targetPosition.add(new THREE.Vector3(0, 0, -0.2).applyQuaternion(data.controller.quaternion));
+                
+                // Smooth movement
+                data.object.position.lerp(targetPosition, 0.1);
+                data.object.quaternion.slerp(data.controller.quaternion, 0.1);
+                
+                // Add slight oscillation for visual feedback
+                const oscillation = Math.sin(time * 0.005) * 0.02;
+                data.object.position.y += oscillation;
+            }
+        });
+
+        // Update hand-grabbed objects
+        this.handGrabbedObjects.forEach((data, handedness) => {
+            if (data.object && data.handPosition) {
+                // Smooth follow hand position
+                data.object.position.lerp(data.handPosition, 0.15);
+                // Add gentle rotation
+                data.object.rotation.y += 0.02;
             }
         });
     }
 
     onSelectStart(controllerId) {
-        const controller = this.controllerManager.controllers[controllerId];
-        if (!controller) return;
+        const controllers = this.controllerManager.controllers;
+        if (!controllers[controllerId]) return;
 
-        // Perform raycast - fix the raycaster setup
-        const tempMatrix = new THREE.Matrix4();
-        tempMatrix.identity().extractRotation(controller.controller.matrixWorld);
+        const controller = controllers[controllerId].controller;
         
-        this.raycaster.ray.origin.setFromMatrixPosition(controller.controller.matrixWorld);
+        // Enhanced raycasting setup
+        const tempMatrix = new THREE.Matrix4();
+        tempMatrix.identity().extractRotation(controller.matrixWorld);
+        
+        this.raycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
         this.raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
         
-        const intersects = this.raycaster.intersectObjects(this.objects);
+        const intersects = this.raycaster.intersectObjects(this.objects.filter(obj => !this.isObjectGrabbed(obj)));
 
         if (intersects.length > 0) {
             const selectedObject = intersects[0].object;
             
-            // Store selection
+            // Store selection with enhanced data
             this.selectedObjects.set(controllerId, {
                 object: selectedObject,
-                controller: controller.controller,
-                originalParent: selectedObject.parent
+                controller: controller,
+                originalParent: selectedObject.parent,
+                originalPosition: selectedObject.position.clone(),
+                originalScale: selectedObject.scale.clone(),
+                grabTime: Date.now()
             });
 
-            // Visual feedback
-            selectedObject.material.emissive.setHex(0x333333);
+            // Enhanced visual feedback
+            selectedObject.material = selectedObject.material.clone(); // Clone to avoid affecting other objects
+            selectedObject.material.emissive.setHex(0x444444);
+            selectedObject.scale.multiplyScalar(1.1); // Slightly enlarge
             
-            // Haptic feedback
-            if (controller.controller.gamepad && controller.controller.gamepad.hapticActuators) {
-                controller.controller.gamepad.hapticActuators[0].pulse(0.7, 100);
-            }
+            // Add glow effect
+            const glowMaterial = selectedObject.material.clone();
+            glowMaterial.transparent = true;
+            glowMaterial.opacity = 0.3;
+            const glowMesh = new THREE.Mesh(selectedObject.geometry, glowMaterial);
+            glowMesh.scale.multiplyScalar(1.2);
+            selectedObject.add(glowMesh);
+            selectedObject.userData.glowMesh = glowMesh;
+            
+            // Enhanced haptic feedback
+            this.triggerHapticFeedback(controller, 0.8, 150);
 
-            console.log(`Selected object: ${selectedObject.userData.id}`);
+            console.log(`Selected object: ${selectedObject.userData.id} with controller ${controllerId}`);
             
             // Dispatch debug event
             document.dispatchEvent(new CustomEvent('debugInput', {
                 detail: { 
                     type: 'select', 
                     controllerId, 
-                    objectId: selectedObject.userData.id 
+                    objectId: selectedObject.userData.id,
+                    timestamp: Date.now()
                 }
             }));
         } else {
@@ -147,13 +195,139 @@ export class InteractiveObjects {
     onSelectEnd(controllerId) {
         const selection = this.selectedObjects.get(controllerId);
         if (selection) {
-            // Reset visual feedback
+            // Enhanced visual cleanup
             selection.object.material.emissive.setHex(0x000000);
+            selection.object.scale.copy(selection.originalScale);
+            
+            // Remove glow effect
+            if (selection.object.userData.glowMesh) {
+                selection.object.remove(selection.object.userData.glowMesh);
+                delete selection.object.userData.glowMesh;
+            }
+            
+            // Gentle release haptic
+            this.triggerHapticFeedback(selection.controller, 0.3, 50);
             
             // Clear selection
             this.selectedObjects.delete(controllerId);
             
-            console.log(`Released object: ${selection.object.userData.id}`);
+            console.log(`Released object: ${selection.object.userData.id} from controller ${controllerId}`);
+        }
+    }
+
+    onHandPinchStart(handedness, position) {
+        // Find nearest grabbable object to pinch position
+        let nearestObject = null;
+        let nearestDistance = Infinity;
+
+        this.objects.forEach(obj => {
+            if (this.isObjectGrabbed(obj)) return; // Skip already grabbed objects
+            
+            const distance = obj.position.distanceTo(position);
+            if (distance < nearestDistance && distance < this.grabDistance) {
+                nearestDistance = distance;
+                nearestObject = obj;
+            }
+        });
+
+        if (nearestObject) {
+            // Store hand grab data
+            this.handGrabbedObjects.set(handedness, {
+                object: nearestObject,
+                handPosition: position.clone(),
+                originalScale: nearestObject.scale.clone(),
+                grabTime: Date.now()
+            });
+
+            // Visual feedback for hand grab
+            nearestObject.material = nearestObject.material.clone();
+            nearestObject.material.emissive.setHex(0x222244);
+            nearestObject.scale.multiplyScalar(0.9); // Slightly shrink for hand grab
+            
+            console.log(`Hand ${handedness} grabbed object: ${nearestObject.userData.id}`);
+            
+            // Dispatch debug event
+            document.dispatchEvent(new CustomEvent('debugInput', {
+                detail: { 
+                    type: 'hand_grab', 
+                    handedness, 
+                    objectId: nearestObject.userData.id,
+                    timestamp: Date.now()
+                }
+            }));
+        }
+    }
+
+    onHandPinchEnd(handedness) {
+        const handGrab = this.handGrabbedObjects.get(handedness);
+        if (handGrab) {
+            // Reset visual feedback
+            handGrab.object.material.emissive.setHex(0x000000);
+            handGrab.object.scale.copy(handGrab.originalScale);
+            
+            // Clear hand grab
+            this.handGrabbedObjects.delete(handedness);
+            
+            console.log(`Hand ${handedness} released object: ${handGrab.object.userData.id}`);
+        }
+    }
+
+    onPinchInteraction(position, handedness) {
+        // Update hand position for currently grabbed objects
+        const handGrab = this.handGrabbedObjects.get(handedness);
+        if (handGrab) {
+            handGrab.handPosition = position.clone();
+            return;
+        }
+
+        // Find nearest object to pinch position for new grabs
+        let nearestObject = null;
+        let nearestDistance = Infinity;
+
+        this.objects.forEach(obj => {
+            if (this.isObjectGrabbed(obj)) return;
+            
+            const distance = obj.position.distanceTo(position);
+            if (distance < nearestDistance && distance < 0.5) {
+                nearestDistance = distance;
+                nearestObject = obj;
+            }
+        });
+
+        if (nearestObject) {
+            // Scale effect on pinch
+            nearestObject.scale.setScalar(1.2);
+            setTimeout(() => {
+                if (!this.isObjectGrabbed(nearestObject)) {
+                    nearestObject.scale.setScalar(1.0);
+                }
+            }, 200);
+            
+            console.log(`Pinch interaction with object: ${nearestObject.userData.id}`);
+        }
+    }
+
+    isObjectGrabbed(object) {
+        // Check if object is grabbed by controller
+        for (let [controllerId, selection] of this.selectedObjects) {
+            if (selection.object === object) return true;
+        }
+        
+        // Check if object is grabbed by hand
+        for (let [handedness, handGrab] of this.handGrabbedObjects) {
+            if (handGrab.object === object) return true;
+        }
+        
+        return false;
+    }
+
+    triggerHapticFeedback(controller, intensity = 0.5, duration = 100) {
+        if (controller && controller.gamepad && controller.gamepad.hapticActuators && controller.gamepad.hapticActuators.length > 0) {
+            try {
+                controller.gamepad.hapticActuators[0].pulse(intensity, duration);
+            } catch (error) {
+                console.warn('Haptic feedback failed:', error);
+            }
         }
     }
 
@@ -171,29 +345,5 @@ export class InteractiveObjects {
         setTimeout(() => {
             object.material.emissive.setHex(0x000000);
         }, 200);
-    }
-
-    onPinchInteraction(position) {
-        // Find nearest object to pinch position
-        let nearestObject = null;
-        let nearestDistance = Infinity;
-
-        this.objects.forEach(obj => {
-            const distance = obj.position.distanceTo(position);
-            if (distance < nearestDistance && distance < 0.5) {
-                nearestDistance = distance;
-                nearestObject = obj;
-            }
-        });
-
-        if (nearestObject) {
-            // Scale effect on pinch
-            nearestObject.scale.setScalar(1.2);
-            setTimeout(() => {
-                nearestObject.scale.setScalar(1.0);
-            }, 200);
-            
-            console.log(`Pinch interaction with object: ${nearestObject.userData.id}`);
-        }
     }
 }

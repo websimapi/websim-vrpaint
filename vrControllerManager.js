@@ -283,15 +283,17 @@ export class VRControllerManager {
             }
         }));
         
-        // Handle specific buttons with more detailed logging
+        // Handle specific buttons with improved grab/release logic
         switch (buttonIndex) {
-            case 0: // Trigger
-                console.log(`[${timestamp}] *** ${handedness.toUpperCase()} TRIGGER ACTIVATED *** - Value: ${button.value.toFixed(4)}`);
+            case 0: // Trigger - Primary grab
+                console.log(`[${timestamp}] *** ${handedness.toUpperCase()} TRIGGER GRAB *** - Value: ${button.value.toFixed(4)}`);
+                this.onGrabAction(handedness, 'trigger', button.value, timestamp);
                 break;
-            case 1: // Grip
-                console.log(`[${timestamp}] *** ${handedness.toUpperCase()} GRIP ACTIVATED *** - Value: ${button.value.toFixed(4)}`);
+            case 1: // Grip - Secondary grab
+                console.log(`[${timestamp}] *** ${handedness.toUpperCase()} GRIP GRAB *** - Value: ${button.value.toFixed(4)}`);
+                this.onGrabAction(handedness, 'grip', button.value, timestamp);
                 break;
-            case 2: // Touchpad/Thumbstick press
+            case 2: // Thumbstick press
                 console.log(`[${timestamp}] *** ${handedness.toUpperCase()} THUMBSTICK PRESS *** - Value: ${button.value.toFixed(4)}`);
                 break;
             case 3: // Menu button
@@ -342,6 +344,12 @@ export class VRControllerManager {
             value: button.value.toFixed(4)
         });
         
+        // Handle release actions for grab buttons
+        if (buttonIndex === 0 || buttonIndex === 1) {
+            const grabType = buttonIndex === 0 ? 'trigger' : 'grip';
+            this.onReleaseAction(handedness, grabType, timestamp);
+        }
+        
         // Dispatch debug event
         document.dispatchEvent(new CustomEvent('debugInput', {
             detail: { 
@@ -352,6 +360,33 @@ export class VRControllerManager {
                 value: button.value,
                 timestamp,
                 action: 'release'
+            }
+        }));
+    }
+
+    onGrabAction(handedness, grabType, intensity, timestamp) {
+        console.log(`[${timestamp}] *** GRAB ACTION: ${handedness} ${grabType} with intensity ${intensity.toFixed(4)} ***`);
+        
+        // Dispatch grab event
+        document.dispatchEvent(new CustomEvent('controllerGrab', {
+            detail: { 
+                handedness, 
+                grabType,
+                intensity,
+                timestamp
+            }
+        }));
+    }
+
+    onReleaseAction(handedness, grabType, timestamp) {
+        console.log(`[${timestamp}] *** RELEASE ACTION: ${handedness} ${grabType} ***`);
+        
+        // Dispatch release event
+        document.dispatchEvent(new CustomEvent('controllerRelease', {
+            detail: { 
+                handedness, 
+                grabType,
+                timestamp
             }
         }));
     }

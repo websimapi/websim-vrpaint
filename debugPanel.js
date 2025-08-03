@@ -33,6 +33,27 @@ export class DebugPanel {
             console.log(`[${timestamp}] VR Color Change Event:`, event.detail);
             this.updateLastInput(`Color change: ${event.detail.handedness} at ${timestamp}`);
         });
+
+        // Listen for grab/release events
+        document.addEventListener('controllerGrab', (event) => {
+            const detail = event.detail;
+            this.updateLastInput(`${detail.handedness} ${detail.grabType} grab (${detail.intensity?.toFixed(2)})`);
+        });
+
+        document.addEventListener('controllerRelease', (event) => {
+            const detail = event.detail;
+            this.updateLastInput(`${detail.handedness} ${detail.grabType} release`);
+        });
+
+        document.addEventListener('handPinch', (event) => {
+            const detail = event.detail;
+            this.updateLastInput(`${detail.handedness} hand pinch start (strength: ${detail.strength?.toFixed(2)})`);
+        });
+
+        document.addEventListener('handPinchEnd', (event) => {
+            const detail = event.detail;
+            this.updateLastInput(`${detail.handedness} hand pinch end (${detail.duration}ms)`);
+        });
         
         // Listen for debug input events
         document.addEventListener('debugInput', (event) => {
@@ -46,6 +67,12 @@ export class DebugPanel {
                     break;
                 case 'thumbstick':
                     inputDescription = `${detail.handedness} thumbstick ${detail.magnitude?.toFixed(2)} @ ${detail.angle?.toFixed(0)}°`;
+                    break;
+                case 'select':
+                    inputDescription = `${detail.controllerId} selected ${detail.objectId}`;
+                    break;
+                case 'hand_grab':
+                    inputDescription = `${detail.handedness} hand grabbed ${detail.objectId}`;
                     break;
                 default:
                     inputDescription = `${detail.handedness} ${detail.type}`;
