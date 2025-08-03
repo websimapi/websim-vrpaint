@@ -21,6 +21,8 @@ export class MovementController {
         this.maxVelocity = 15; // Maximum movement speed
         this.isGrounded = false;
         this.groundLevel = 0;
+        this.maxHeight = 10; // Maximum allowed height
+        this.minHeight = -1; // Minimum allowed height (slightly below ground)
         
         // Swing/climb forces
         this.activeSwingForces = new Map(); // Forces from each hand
@@ -46,6 +48,9 @@ export class MovementController {
             left: { x: 0, y: 0 },
             right: { x: 0, y: 0 }
         };
+        
+        // Current player position tracking
+        this.currentHeight = 0;
         
         this.setupEventListeners();
         console.log('MovementController initialized with Gorilla Tag physics');
@@ -152,8 +157,15 @@ export class MovementController {
         } else if (handedness === 'right') {
             // Rotation based on X axis
             this.targetRotationVelocity = -x * this.rotateSpeed;
-            // Up/down movement based on Y axis
-            this.targetVelocity.y = y * this.moveSpeed;
+            // Up/down movement based on Y axis - with limits
+            const verticalInput = y * this.moveSpeed;
+            if (this.currentHeight < this.maxHeight && verticalInput > 0) {
+                this.targetVelocity.y = verticalInput;
+            } else if (this.currentHeight > this.minHeight && verticalInput < 0) {
+                this.targetVelocity.y = verticalInput;
+            } else {
+                this.targetVelocity.y = 0;
+            }
         }
         
         console.log(`Movement input - ${handedness}: forward/back: ${y.toFixed(2)}, strafe: ${x.toFixed(2)}`);
@@ -189,9 +201,19 @@ export class MovementController {
         const sensitivity = 5.0; // Increased from 2.0
         const handVelocity = new THREE.Vector3(
             delta.x * sensitivity * this.moveSpeed,
-            delta.y * sensitivity * this.moveSpeed,
+            0, // Disable Y movement from hand tracking to prevent infinite climbing
             delta.z * sensitivity * this.moveSpeed // Removed negative sign to fix inversion
         );
+        
+        // Only allow Y movement if within limits and delta is significant
+        if (Math.abs(delta.y) > 0.01) {
+            const yVelocity = delta.y * sensitivity * this.moveSpeed;
+            if (this.currentHeight < this.maxHeight && yVelocity > 0) {
+                handVelocity.y = yVelocity * 0.5; // Reduced Y sensitivity
+            } else if (this.currentHeight > this.minHeight && yVelocity < 0) {
+                handVelocity.y = yVelocity * 0.5; // Reduced Y sensitivity
+            }
+        }
         
         // Add this hand's contribution to target velocity
         this.targetVelocity.add(handVelocity);
@@ -242,7 +264,10 @@ export class MovementController {
         }
         if (rightMagnitude < 0.1) {
             this.targetRotationVelocity = 0;
-            this.targetVelocity.y = 0;
+            // Only reset Y velocity if not being controlled and within bounds
+            if (this.currentHeight <= this.groundLevel + 0.1 || this.currentHeight >= this.maxHeight - 0.1) {
+                this.targetVelocity.y = 0;
+            }
         }
         
         // Smooth velocity transitions
@@ -267,13 +292,16 @@ export class MovementController {
         const referenceSpace = this.renderer.xr.getReferenceSpace();
         if (!referenceSpace) return;
         
+        // Update current height tracking
+        this.currentHeight = Math.max(this.minHeight, Math.min(this.maxHeight, this.currentHeight));
+        
         // Assume player height above ground
-        this.isGrounded = this.momentum.y <= 0 && Math.abs(this.momentum.y) < 0.1;
+        this.isGrounded = this.currentHeight <= this.groundLevel + 0.1 && this.momentum.y <= 0;
     }
     
     updateGorillaTagPhysics(deltaTime) {
         // Apply gravity if not grounded
-        if (!this.isGrounded) {
+        if (!this.isGrounded && this.currentHeight > this.minHeight) {
             this.momentum.add(this.gravity.clone().multiplyScalar(deltaTime));
         }
         
@@ -286,9 +314,22 @@ export class MovementController {
             this.momentum.y = -20;
         }
         
+        // Prevent infinite climbing - clamp Y momentum
+        if (this.momentum.y > 10) {
+            this.momentum.y = 10;
+        }
+        
         // Ground collision
-        if (this.isGrounded && this.momentum.y < 0) {
+        if (this.currentHeight <= this.groundLevel && this.momentum.y < 0) {
             this.momentum.y = 0;
+            this.currentHeight = this.groundLevel;
+            this.isGrounded = true;
+        }
+        
+        // Ceiling collision
+        if (this.currentHeight >= this.maxHeight && this.momentum.y > 0) {
+            this.momentum.y = 0;
+            this.currentHeight = this.maxHeight;
         }
     }
     
@@ -322,6 +363,21 @@ export class MovementController {
             const totalVelocity = new THREE.Vector3()
                 .addVectors(this.momentum, this.velocity)
                 .multiplyScalar(deltaTime);
+            
+            // Clamp Y velocity to prevent infinite climbing
+            totalVelocity.y = Math.max(-5 * deltaTime, Math.min(5 * deltaTime, totalVelocity.y));
+            
+            // Update current height
+            this.currentHeight += totalVelocity.y;
+            this.currentHeight = Math.max(this.minHeight, Math.min(this.maxHeight, this.currentHeight));
+            
+            // If at limits, zero out Y velocity
+            if (this.currentHeight <= this.minHeight || this.currentHeight >= this.maxHeight) {
+                totalVelocity.y = 0;
+                this.momentum.y = 0;
+                this.velocity.y = 0;
+                this.targetVelocity.y = 0;
+            }
             
             // Get current transform
             const transform = new XRRigidTransform(
@@ -358,6 +414,7 @@ export class MovementController {
                         z: this.velocity.z.toFixed(2)
                     },
                     totalMovement: totalVelocity.length().toFixed(2),
+                    currentHeight: this.currentHeight.toFixed(2),
                     isGrounded: this.isGrounded,
                     activeForces: this.activeSwingForces.size
                 });
@@ -383,6 +440,7 @@ export class MovementController {
         this.momentum.set(0, 0, 0);
         this.activeSwingForces.clear();
         this.isGrounded = false;
+        this.currentHeight = 0;
     }
     
     // Get current movement state for debugging
@@ -399,7 +457,10 @@ export class MovementController {
             momentum: this.momentum.toArray(),
             isGrounded: this.isGrounded,
             activeSwingForces: this.activeSwingForces.size,
-            totalVelocity: this.momentum.clone().add(this.velocity).length()
+            totalVelocity: this.momentum.clone().add(this.velocity).length(),
+            currentHeight: this.currentHeight,
+            maxHeight: this.maxHeight,
+            minHeight: this.minHeight
         };
     }
 }
