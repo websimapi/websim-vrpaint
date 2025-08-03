@@ -7,11 +7,25 @@ export class MovementController {
         this.rotateSpeed = 1.5; // radians per second
         this.smoothFactor = 0.1;
         
-        // Movement state
+        // Traditional movement state (now secondary)
         this.velocity = new THREE.Vector3();
         this.targetVelocity = new THREE.Vector3();
         this.rotationVelocity = 0;
         this.targetRotationVelocity = 0;
+        
+        // Gorilla Tag physics-based movement
+        this.momentum = new THREE.Vector3();
+        this.gravity = new THREE.Vector3(0, -9.8, 0);
+        this.friction = 0.95; // Air resistance
+        this.groundFriction = 0.85; // Ground friction
+        this.maxVelocity = 15; // Maximum movement speed
+        this.isGrounded = false;
+        this.groundLevel = 0;
+        
+        // Swing/climb forces
+        this.activeSwingForces = new Map(); // Forces from each hand
+        this.swingDampening = 0.98; // How quickly swing forces decay
+        this.climbBoost = 1.5; // Multiplier for climbing forces
         
         // Hand movement state - now supports both hands
         this.handMovementActive = {
@@ -27,18 +41,18 @@ export class MovementController {
             right: new THREE.Vector3()
         };
         
-        // Controller movement state
+        // Controller movement state (secondary control method)
         this.controllerMovement = {
             left: { x: 0, y: 0 },
             right: { x: 0, y: 0 }
         };
         
         this.setupEventListeners();
-        console.log('MovementController initialized');
+        console.log('MovementController initialized with Gorilla Tag physics');
     }
     
     setupEventListeners() {
-        // Listen for thumbstick input
+        // Traditional thumbstick input (now secondary)
         document.addEventListener('debugInput', (event) => {
             const detail = event.detail;
             if (detail.type === 'thumbstick') {
@@ -46,7 +60,53 @@ export class MovementController {
             }
         });
         
-        // Listen for hand pinch events for movement
+        // Gorilla Tag hand-based movement events
+        document.addEventListener('swingStart', (event) => {
+            const detail = event.detail;
+            console.log(`Swing started with ${detail.handedness} hand`);
+        });
+        
+        document.addEventListener('swingUpdate', (event) => {
+            const detail = event.detail;
+            this.activeSwingForces.set(detail.handedness, detail.force);
+        });
+        
+        document.addEventListener('swingRelease', (event) => {
+            const detail = event.detail;
+            this.applySwingMomentum(detail.handedness, detail.momentum);
+            this.activeSwingForces.delete(detail.handedness);
+        });
+        
+        document.addEventListener('climbStart', (event) => {
+            const detail = event.detail;
+            console.log(`Climb started with ${detail.handedness} hand`);
+        });
+        
+        document.addEventListener('climbUpdate', (event) => {
+            const detail = event.detail;
+            const force = detail.force.clone();
+            if (detail.isClimbing) {
+                force.multiplyScalar(this.climbBoost);
+            }
+            this.activeSwingForces.set(detail.handedness, force);
+        });
+        
+        document.addEventListener('climbRelease', (event) => {
+            const detail = event.detail;
+            let momentum = detail.momentum.clone();
+            if (detail.isClimbing) {
+                momentum.multiplyScalar(this.climbBoost);
+            }
+            this.applySwingMomentum(detail.handedness, momentum);
+            this.activeSwingForces.delete(detail.handedness);
+        });
+        
+        document.addEventListener('airGrab', (event) => {
+            const detail = event.detail;
+            console.log(`Air grab with ${detail.handedness} hand for push-off`);
+        });
+        
+        // Traditional hand pinch events (now secondary)
         document.addEventListener('handPinch', (event) => {
             const detail = event.detail;
             this.startHandMovement(detail.handedness, detail.position);
@@ -55,6 +115,23 @@ export class MovementController {
         document.addEventListener('handPinchEnd', (event) => {
             const detail = event.detail;
             this.endHandMovement(detail.handedness);
+        });
+    }
+    
+    applySwingMomentum(handedness, momentum) {
+        // Add momentum to current velocity with some scaling
+        const scaledMomentum = momentum.clone().multiplyScalar(0.8);
+        this.momentum.add(scaledMomentum);
+        
+        // Limit maximum velocity
+        if (this.momentum.length() > this.maxVelocity) {
+            this.momentum.normalize().multiplyScalar(this.maxVelocity);
+        }
+        
+        console.log(`Applied ${handedness} hand momentum:`, {
+            momentum: momentum.toArray(),
+            totalMomentum: this.momentum.toArray(),
+            magnitude: this.momentum.length().toFixed(2)
         });
     }
     
@@ -124,7 +201,16 @@ export class MovementController {
     }
     
     update(deltaTime, handTracker) {
-        // Reset target velocity for hand movement
+        // Update ground detection
+        this.updateGroundDetection();
+        
+        // Apply Gorilla Tag physics
+        this.updateGorillaTagPhysics(deltaTime);
+        
+        // Apply active swing/climb forces
+        this.applyActiveForces(deltaTime);
+        
+        // Traditional hand movement (secondary)
         const anyHandActive = this.handMovementActive.left || this.handMovementActive.right;
         if (anyHandActive) {
             this.targetVelocity.set(0, 0, 0); // Reset before accumulating hand movements
@@ -141,7 +227,7 @@ export class MovementController {
             this.updateHandMovement('right', rightHandPosition);
         }
         
-        // Check if no controller input is active
+        // Traditional controller movement (secondary)
         const leftMagnitude = Math.sqrt(
             this.controllerMovement.left.x ** 2 + this.controllerMovement.left.y ** 2
         );
@@ -167,10 +253,61 @@ export class MovementController {
             this.smoothFactor
         );
         
-        // Apply movement if there's significant velocity
-        if (this.velocity.length() > 0.01 || Math.abs(this.rotationVelocity) > 0.01) {
+        // Apply all movement
+        if (this.momentum.length() > 0.01 || this.velocity.length() > 0.01 || Math.abs(this.rotationVelocity) > 0.01) {
             this.applyMovement(deltaTime);
         }
+    }
+    
+    updateGroundDetection() {
+        // Simple ground detection - check if player is near ground level
+        const session = this.renderer.xr.getSession();
+        if (!session) return;
+        
+        const referenceSpace = this.renderer.xr.getReferenceSpace();
+        if (!referenceSpace) return;
+        
+        // Assume player height above ground
+        this.isGrounded = this.momentum.y <= 0 && Math.abs(this.momentum.y) < 0.1;
+    }
+    
+    updateGorillaTagPhysics(deltaTime) {
+        // Apply gravity if not grounded
+        if (!this.isGrounded) {
+            this.momentum.add(this.gravity.clone().multiplyScalar(deltaTime));
+        }
+        
+        // Apply friction
+        const frictionRate = this.isGrounded ? this.groundFriction : this.friction;
+        this.momentum.multiplyScalar(frictionRate);
+        
+        // Prevent infinite falling
+        if (this.momentum.y < -20) {
+            this.momentum.y = -20;
+        }
+        
+        // Ground collision
+        if (this.isGrounded && this.momentum.y < 0) {
+            this.momentum.y = 0;
+        }
+    }
+    
+    applyActiveForces(deltaTime) {
+        // Apply forces from currently active swings/climbs
+        this.activeSwingForces.forEach((force, handedness) => {
+            const scaledForce = force.clone().multiplyScalar(deltaTime);
+            this.momentum.add(scaledForce);
+            
+            // Dampen the force over time
+            force.multiplyScalar(this.swingDampening);
+        });
+        
+        // Remove very weak forces
+        this.activeSwingForces.forEach((force, handedness) => {
+            if (force.length() < 0.01) {
+                this.activeSwingForces.delete(handedness);
+            }
+        });
     }
     
     applyMovement(deltaTime) {
@@ -181,12 +318,17 @@ export class MovementController {
         if (!referenceSpace) return;
         
         try {
+            // Combine momentum-based movement with traditional movement
+            const totalVelocity = new THREE.Vector3()
+                .addVectors(this.momentum, this.velocity)
+                .multiplyScalar(deltaTime);
+            
             // Get current transform
             const transform = new XRRigidTransform(
                 {
-                    x: this.velocity.x * deltaTime,
-                    y: this.velocity.y * deltaTime,
-                    z: this.velocity.z * deltaTime,
+                    x: totalVelocity.x,
+                    y: totalVelocity.y,
+                    z: totalVelocity.z,
                     w: 1
                 },
                 {
@@ -202,20 +344,27 @@ export class MovementController {
             this.renderer.xr.setReferenceSpace(newReferenceSpace);
             
             // Log movement for debugging
-            if (this.velocity.length() > 0.1 || Math.abs(this.rotationVelocity) > 0.1) {
-                console.log('Movement applied:', {
+            if (totalVelocity.length() > 0.01 || Math.abs(this.rotationVelocity) > 0.1) {
+                console.log('Gorilla Tag movement applied:', {
+                    momentum: {
+                        x: this.momentum.x.toFixed(2),
+                        y: this.momentum.y.toFixed(2),
+                        z: this.momentum.z.toFixed(2),
+                        magnitude: this.momentum.length().toFixed(2)
+                    },
                     velocity: {
                         x: this.velocity.x.toFixed(2),
                         y: this.velocity.y.toFixed(2),
                         z: this.velocity.z.toFixed(2)
                     },
-                    rotation: this.rotationVelocity.toFixed(2),
-                    handActive: this.handMovementActive
+                    totalMovement: totalVelocity.length().toFixed(2),
+                    isGrounded: this.isGrounded,
+                    activeForces: this.activeSwingForces.size
                 });
             }
             
         } catch (error) {
-            console.error('Error applying movement:', error);
+            console.error('Error applying Gorilla Tag movement:', error);
         }
     }
     
@@ -229,6 +378,11 @@ export class MovementController {
         this.handMovementActive.right = false;
         this.controllerMovement.left = { x: 0, y: 0 };
         this.controllerMovement.right = { x: 0, y: 0 };
+        
+        // Reset Gorilla Tag physics
+        this.momentum.set(0, 0, 0);
+        this.activeSwingForces.clear();
+        this.isGrounded = false;
     }
     
     // Get current movement state for debugging
@@ -241,7 +395,11 @@ export class MovementController {
             controllerInput: {
                 left: this.controllerMovement.left,
                 right: this.controllerMovement.right
-            }
+            },
+            momentum: this.momentum.toArray(),
+            isGrounded: this.isGrounded,
+            activeSwingForces: this.activeSwingForces.size,
+            totalVelocity: this.momentum.clone().add(this.velocity).length()
         };
     }
 }

@@ -83,6 +83,116 @@ export class SceneManager {
         // Grid helper
         const gridHelper = new THREE.GridHelper(20, 20, 0x444444, 0x444444);
         this.scene.add(gridHelper);
+        
+        // Add climbable walls and swing points for Gorilla Tag gameplay
+        this.addClimbableStructures();
+        this.addSwingPoints();
+    }
+    
+    addClimbableStructures() {
+        // Add walls that can be climbed
+        const wallGeometry = new THREE.BoxGeometry(0.5, 6, 8);
+        const wallMaterial = new THREE.MeshStandardMaterial({ 
+            color: 0x555555,
+            roughness: 0.9,
+            metalness: 0.1 
+        });
+        
+        // Left wall
+        const leftWall = new THREE.Mesh(wallGeometry, wallMaterial);
+        leftWall.position.set(-5, 3, 0);
+        leftWall.castShadow = true;
+        leftWall.receiveShadow = true;
+        leftWall.userData = { climbable: true, type: 'wall' };
+        this.scene.add(leftWall);
+        
+        // Right wall
+        const rightWall = new THREE.Mesh(wallGeometry, wallMaterial);
+        rightWall.position.set(5, 3, 0);
+        rightWall.castShadow = true;
+        rightWall.receiveShadow = true;
+        rightWall.userData = { climbable: true, type: 'wall' };
+        this.scene.add(rightWall);
+        
+        // Add climbing holds/ledges
+        for (let i = 0; i < 8; i++) {
+            const holdGeometry = new THREE.BoxGeometry(0.3, 0.1, 0.3);
+            const holdMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x4ecdc4,
+                roughness: 0.6,
+                metalness: 0.3 
+            });
+            const hold = new THREE.Mesh(holdGeometry, holdMaterial);
+            
+            const angle = (i / 8) * Math.PI * 2;
+            hold.position.x = Math.cos(angle) * 6;
+            hold.position.y = 1.5 + Math.random() * 3;
+            hold.position.z = Math.sin(angle) * 6;
+            
+            hold.castShadow = true;
+            hold.userData = { climbable: true, type: 'hold' };
+            this.scene.add(hold);
+        }
+    }
+    
+    addSwingPoints() {
+        // Add hanging bars and swing points
+        for (let i = 0; i < 6; i++) {
+            // Support pillars
+            const pillarGeometry = new THREE.CylinderGeometry(0.1, 0.1, 6);
+            const pillarMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x666666,
+                roughness: 0.8,
+                metalness: 0.2 
+            });
+            const pillar = new THREE.Mesh(pillarGeometry, pillarMaterial);
+            
+            const angle = (i / 6) * Math.PI * 2;
+            pillar.position.x = Math.cos(angle) * 4;
+            pillar.position.y = 3;
+            pillar.position.z = Math.sin(angle) * 4;
+            
+            pillar.castShadow = true;
+            pillar.receiveShadow = true;
+            this.scene.add(pillar);
+            
+            // Swing bars
+            const barGeometry = new THREE.CylinderGeometry(0.05, 0.05, 2);
+            const barMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0xff6b6b,
+                roughness: 0.4,
+                metalness: 0.6 
+            });
+            const bar = new THREE.Mesh(barGeometry, barMaterial);
+            
+            bar.position.copy(pillar.position);
+            bar.position.y = 5.5;
+            bar.rotation.z = Math.PI / 2;
+            
+            bar.castShadow = true;
+            bar.userData = { swingable: true, type: 'bar' };
+            this.scene.add(bar);
+        }
+        
+        // Add floating platforms to swing between
+        for (let i = 0; i < 4; i++) {
+            const platformGeometry = new THREE.BoxGeometry(1.5, 0.2, 1.5);
+            const platformMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x45b7d1,
+                roughness: 0.5,
+                metalness: 0.3 
+            });
+            const platform = new THREE.Mesh(platformGeometry, platformMaterial);
+            
+            platform.position.x = (Math.random() - 0.5) * 8;
+            platform.position.y = 2 + Math.random() * 3;
+            platform.position.z = (Math.random() - 0.5) * 8;
+            
+            platform.castShadow = true;
+            platform.receiveShadow = true;
+            platform.userData = { climbable: true, type: 'platform' };
+            this.scene.add(platform);
+        }
     }
 
     setupControllers(onControllerEvent) {

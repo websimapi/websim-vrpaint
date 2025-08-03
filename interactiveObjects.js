@@ -39,6 +39,7 @@ export class InteractiveObjects {
                 originalColor: colors[i],
                 originalPosition: cube.position.clone(),
                 isInteractive: true,
+                swingable: true, // Can be used for swinging
                 id: i
             };
             
@@ -46,7 +47,7 @@ export class InteractiveObjects {
             this.objects.push(cube);
         }
 
-        // Create floating spheres
+        // Create floating spheres (now swingable)
         for (let i = 0; i < 4; i++) {
             const geometry = new THREE.SphereGeometry(0.15, 16, 16);
             const material = new THREE.MeshStandardMaterial({ 
@@ -58,12 +59,13 @@ export class InteractiveObjects {
             const sphere = new THREE.Mesh(geometry, material);
             
             sphere.position.x = (Math.random() - 0.5) * 4;
-            sphere.position.y = 2 + Math.random() * 2;
+            sphere.position.y = 3 + Math.random() * 2; // Higher for swinging
             sphere.position.z = (Math.random() - 0.5) * 4;
             
             sphere.userData = {
                 originalPosition: sphere.position.clone(),
                 isInteractive: true,
+                swingable: true, // Can be grabbed for swinging
                 floating: true,
                 floatSpeed: 0.5 + Math.random() * 0.5,
                 id: `sphere_${i}`
@@ -71,6 +73,48 @@ export class InteractiveObjects {
             
             this.scene.add(sphere);
             this.objects.push(sphere);
+        }
+        
+        // Add rope/vine objects for enhanced swinging
+        this.createSwingRopes();
+    }
+    
+    createSwingRopes() {
+        // Create rope/vine objects specifically for swinging
+        for (let i = 0; i < 3; i++) {
+            const ropeGeometry = new THREE.CylinderGeometry(0.02, 0.02, 3);
+            const ropeMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x8B4513, // Brown color for rope
+                roughness: 0.9,
+                metalness: 0.1
+            });
+            const rope = new THREE.Mesh(ropeGeometry, ropeMaterial);
+            
+            rope.position.x = (Math.random() - 0.5) * 6;
+            rope.position.y = 4;
+            rope.position.z = (Math.random() - 0.5) * 6;
+            
+            rope.castShadow = true;
+            rope.userData = {
+                isInteractive: true,
+                swingable: true,
+                type: 'rope',
+                id: `rope_${i}`
+            };
+            
+            // Add attachment point at top
+            const attachmentGeometry = new THREE.SphereGeometry(0.05);
+            const attachmentMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x444444,
+                metalness: 0.8
+            });
+            const attachment = new THREE.Mesh(attachmentGeometry, attachmentMaterial);
+            attachment.position.copy(rope.position);
+            attachment.position.y += 1.5;
+            
+            this.scene.add(rope);
+            this.scene.add(attachment);
+            this.objects.push(rope);
         }
     }
 
