@@ -24,13 +24,6 @@ export class MovementController {
         this.maxHeight = 10; // Maximum allowed height
         this.minHeight = -1; // Minimum allowed height (slightly below ground)
         
-        // Collision detection
-        this.raycaster = new THREE.Raycaster();
-        this.collisionObjects = [];
-        this.playerRadius = 0.3; // Player collision radius
-        this.playerHeight = 1.8; // Player height
-        this.climbReach = 0.6; // How far hands can reach for climbing
-        
         // Swing/climb forces
         this.activeSwingForces = new Map(); // Forces from each hand
         this.swingDampening = 0.98; // How quickly swing forces decay
@@ -58,81 +51,9 @@ export class MovementController {
         
         // Current player position tracking
         this.currentHeight = 0;
-        this.playerPosition = new THREE.Vector3(0, 0, 0);
         
         this.setupEventListeners();
-        console.log('MovementController initialized with Gorilla Tag physics and collision detection');
-    }
-    
-    // Add collision objects to check against
-    setCollisionObjects(objects) {
-        this.collisionObjects = objects;
-        console.log(`Collision detection enabled for ${objects.length} objects`);
-    }
-    
-    // Check if movement would cause collision
-    checkCollision(proposedPosition, direction) {
-        if (this.collisionObjects.length === 0) return false;
-        
-        // Cast rays in multiple directions around the player
-        const directions = [
-            direction.clone().normalize(), // Forward
-            new THREE.Vector3(0, -1, 0), // Down
-            new THREE.Vector3(0, 1, 0)   // Up
-        ];
-        
-        for (let dir of directions) {
-            this.raycaster.set(this.playerPosition, dir);
-            const intersects = this.raycaster.intersectObjects(this.collisionObjects, true);
-            
-            if (intersects.length > 0) {
-                const distance = intersects[0].distance;
-                const minDistance = dir.y === 0 ? this.playerRadius : 
-                                 dir.y > 0 ? this.playerHeight : 0.1;
-                
-                if (distance < minDistance) {
-                    return { collision: true, object: intersects[0].object, distance, normal: intersects[0].face?.normal };
-                }
-            }
-        }
-        
-        return { collision: false };
-    }
-    
-    // Check if there's a valid surface to climb at given position
-    checkClimbableSurface(handPosition) {
-        if (this.collisionObjects.length === 0) return false;
-        
-        // Cast rays from hand position in multiple directions to find surfaces
-        const directions = [
-            new THREE.Vector3(0, 0, 1),   // Forward
-            new THREE.Vector3(0, 0, -1),  // Backward
-            new THREE.Vector3(1, 0, 0),   // Right
-            new THREE.Vector3(-1, 0, 0),  // Left
-            new THREE.Vector3(0, -1, 0)   // Down (for ledges)
-        ];
-        
-        for (let direction of directions) {
-            this.raycaster.set(handPosition, direction);
-            const intersects = this.raycaster.intersectObjects(this.collisionObjects, true);
-            
-            if (intersects.length > 0 && intersects[0].distance < this.climbReach) {
-                const object = intersects[0].object;
-                // Check if object is marked as climbable or is a valid climbing surface
-                if (object.userData.climbable || object.userData.type === 'wall' || 
-                    object.userData.type === 'hold' || object.userData.type === 'platform') {
-                    return {
-                        valid: true,
-                        object: object,
-                        point: intersects[0].point,
-                        normal: intersects[0].face?.normal || new THREE.Vector3(0, 1, 0),
-                        distance: intersects[0].distance
-                    };
-                }
-            }
-        }
-        
-        return { valid: false };
+        console.log('MovementController initialized with Gorilla Tag physics');
     }
     
     setupEventListeners() {
@@ -152,16 +73,7 @@ export class MovementController {
         
         document.addEventListener('swingUpdate', (event) => {
             const detail = event.detail;
-            // Validate swing is still possible (hand near object)
-            if (detail.object && detail.position) {
-                const distance = detail.position.distanceTo(detail.object.position);
-                if (distance < this.climbReach * 2) {
-                    this.activeSwingForces.set(detail.handedness, detail.force);
-                } else {
-                    // Too far from object, end swing
-                    this.activeSwingForces.delete(detail.handedness);
-                }
-            }
+            this.activeSwingForces.set(detail.handedness, detail.force);
         });
         
         document.addEventListener('swingRelease', (event) => {
@@ -172,29 +84,16 @@ export class MovementController {
         
         document.addEventListener('climbStart', (event) => {
             const detail = event.detail;
-            // Validate climbing surface exists
-            const surface = this.checkClimbableSurface(detail.position);
-            if (surface.valid) {
-                console.log(`Climb started with ${detail.handedness} hand on valid surface`);
-            } else {
-                console.log(`Climb attempt failed - no valid surface near ${detail.handedness} hand`);
-            }
+            console.log(`Climb started with ${detail.handedness} hand`);
         });
         
         document.addEventListener('climbUpdate', (event) => {
             const detail = event.detail;
-            // Only apply climb forces if we're still near a valid surface
-            const surface = this.checkClimbableSurface(detail.position);
-            if (surface.valid) {
-                const force = detail.force.clone();
-                if (detail.isClimbing) {
-                    force.multiplyScalar(this.climbBoost);
-                }
-                this.activeSwingForces.set(detail.handedness, force);
-            } else {
-                // No valid surface, remove climb force
-                this.activeSwingForces.delete(detail.handedness);
+            const force = detail.force.clone();
+            if (detail.isClimbing) {
+                force.multiplyScalar(this.climbBoost);
             }
+            this.activeSwingForces.set(detail.handedness, force);
         });
         
         document.addEventListener('climbRelease', (event) => {
@@ -226,7 +125,7 @@ export class MovementController {
     
     applySwingMomentum(handedness, momentum) {
         // Add momentum to current velocity with some scaling
-        const scaledMomentum = momentum.clone().multiplyScalar(0.6); // Reduced from 0.8
+        const scaledMomentum = momentum.clone().multiplyScalar(0.8);
         this.momentum.add(scaledMomentum);
         
         // Limit maximum velocity
@@ -386,45 +285,18 @@ export class MovementController {
     }
     
     updateGroundDetection() {
-        // Enhanced ground detection using raycasting
+        // Simple ground detection - check if player is near ground level
         const session = this.renderer.xr.getSession();
         if (!session) return;
         
-        // Cast ray downward from player position
-        const downDirection = new THREE.Vector3(0, -1, 0);
-        this.raycaster.set(this.playerPosition, downDirection);
-        
-        if (this.collisionObjects.length > 0) {
-            const intersects = this.raycaster.intersectObjects(this.collisionObjects, true);
-            
-            if (intersects.length > 0) {
-                const groundDistance = intersects[0].distance;
-                const groundPoint = intersects[0].point;
-                
-                // Update ground level based on actual geometry
-                this.groundLevel = groundPoint.y;
-                this.isGrounded = groundDistance < 0.15 && this.momentum.y <= 0;
-                
-                // Prevent falling through ground
-                if (this.playerPosition.y < this.groundLevel + 0.1) {
-                    this.playerPosition.y = this.groundLevel + 0.1;
-                    this.currentHeight = this.groundLevel + 0.1;
-                    if (this.momentum.y < 0) {
-                        this.momentum.y = 0;
-                    }
-                    this.isGrounded = true;
-                }
-            } else {
-                // No ground detected, use default
-                this.isGrounded = this.currentHeight <= this.groundLevel + 0.1 && this.momentum.y <= 0;
-            }
-        } else {
-            // Fallback to simple ground detection
-            this.isGrounded = this.currentHeight <= this.groundLevel + 0.1 && this.momentum.y <= 0;
-        }
+        const referenceSpace = this.renderer.xr.getReferenceSpace();
+        if (!referenceSpace) return;
         
         // Update current height tracking
         this.currentHeight = Math.max(this.minHeight, Math.min(this.maxHeight, this.currentHeight));
+        
+        // Assume player height above ground
+        this.isGrounded = this.currentHeight <= this.groundLevel + 0.1 && this.momentum.y <= 0;
     }
     
     updateGorillaTagPhysics(deltaTime) {
@@ -442,15 +314,15 @@ export class MovementController {
             this.momentum.y = -20;
         }
         
-        // Prevent infinite climbing - clamp Y momentum more aggressively
-        if (this.momentum.y > 8) {
-            this.momentum.y = 8;
+        // Prevent infinite climbing - clamp Y momentum
+        if (this.momentum.y > 10) {
+            this.momentum.y = 10;
         }
         
-        // Ground collision with improved detection
-        if (this.currentHeight <= this.groundLevel + 0.1 && this.momentum.y < 0) {
-            this.momentum.y = Math.max(0, this.momentum.y * 0.1); // Absorb downward momentum
-            this.currentHeight = this.groundLevel + 0.1;
+        // Ground collision
+        if (this.currentHeight <= this.groundLevel && this.momentum.y < 0) {
+            this.momentum.y = 0;
+            this.currentHeight = this.groundLevel;
             this.isGrounded = true;
         }
         
@@ -462,29 +334,10 @@ export class MovementController {
     }
     
     applyActiveForces(deltaTime) {
-        // Apply forces from currently active swings/climbs with collision checking
+        // Apply forces from currently active swings/climbs
         this.activeSwingForces.forEach((force, handedness) => {
             const scaledForce = force.clone().multiplyScalar(deltaTime);
-            
-            // Check if the force would cause collision
-            const proposedMovement = scaledForce.clone();
-            const collision = this.checkCollision(
-                this.playerPosition.clone().add(proposedMovement), 
-                proposedMovement.normalize()
-            );
-            
-            if (!collision.collision) {
-                this.momentum.add(scaledForce);
-            } else {
-                // Collision detected, modify force based on surface normal
-                if (collision.normal) {
-                    // Slide along the surface instead of stopping
-                    const slideForce = scaledForce.clone();
-                    slideForce.projectOnPlane(collision.normal);
-                    this.momentum.add(slideForce.multiplyScalar(0.5));
-                }
-                console.log(`Collision prevented for ${handedness} hand force`);
-            }
+            this.momentum.add(scaledForce);
             
             // Dampen the force over time
             force.multiplyScalar(this.swingDampening);
@@ -512,37 +365,16 @@ export class MovementController {
                 .multiplyScalar(deltaTime);
             
             // Clamp Y velocity to prevent infinite climbing
-            totalVelocity.y = Math.max(-8 * deltaTime, Math.min(6 * deltaTime, totalVelocity.y));
-            
-            // Check collision before applying movement
-            const newPosition = this.playerPosition.clone().add(totalVelocity);
-            const collision = this.checkCollision(newPosition, totalVelocity.normalize());
-            
-            let finalVelocity = totalVelocity.clone();
-            
-            if (collision.collision) {
-                if (collision.normal) {
-                    // Slide along collision surface
-                    finalVelocity.projectOnPlane(collision.normal);
-                    finalVelocity.multiplyScalar(0.7); // Reduce speed when sliding
-                    console.log('Collision detected, sliding along surface');
-                } else {
-                    // Stop movement if no normal available
-                    finalVelocity.multiplyScalar(0.1);
-                }
-            }
-            
-            // Update player position
-            this.playerPosition.add(finalVelocity);
+            totalVelocity.y = Math.max(-5 * deltaTime, Math.min(5 * deltaTime, totalVelocity.y));
             
             // Update current height
-            this.currentHeight = this.playerPosition.y;
+            this.currentHeight += totalVelocity.y;
             this.currentHeight = Math.max(this.minHeight, Math.min(this.maxHeight, this.currentHeight));
             
             // If at limits, zero out Y velocity
             if (this.currentHeight <= this.minHeight || this.currentHeight >= this.maxHeight) {
-                finalVelocity.y = 0;
-                this.momentum.y = Math.max(-1, Math.min(1, this.momentum.y * 0.5));
+                totalVelocity.y = 0;
+                this.momentum.y = 0;
                 this.velocity.y = 0;
                 this.targetVelocity.y = 0;
             }
@@ -550,9 +382,9 @@ export class MovementController {
             // Get current transform
             const transform = new XRRigidTransform(
                 {
-                    x: finalVelocity.x,
-                    y: finalVelocity.y,
-                    z: finalVelocity.z,
+                    x: totalVelocity.x,
+                    y: totalVelocity.y,
+                    z: totalVelocity.z,
                     w: 1
                 },
                 {
@@ -568,8 +400,8 @@ export class MovementController {
             this.renderer.xr.setReferenceSpace(newReferenceSpace);
             
             // Log movement for debugging
-            if (finalVelocity.length() > 0.01 || Math.abs(this.rotationVelocity) > 0.1) {
-                console.log('Enhanced Gorilla Tag movement applied:', {
+            if (totalVelocity.length() > 0.01 || Math.abs(this.rotationVelocity) > 0.1) {
+                console.log('Gorilla Tag movement applied:', {
                     momentum: {
                         x: this.momentum.x.toFixed(2),
                         y: this.momentum.y.toFixed(2),
@@ -581,16 +413,15 @@ export class MovementController {
                         y: this.velocity.y.toFixed(2),
                         z: this.velocity.z.toFixed(2)
                     },
-                    totalMovement: finalVelocity.length().toFixed(2),
+                    totalMovement: totalVelocity.length().toFixed(2),
                     currentHeight: this.currentHeight.toFixed(2),
                     isGrounded: this.isGrounded,
-                    activeForces: this.activeSwingForces.size,
-                    collisionActive: collision.collision
+                    activeForces: this.activeSwingForces.size
                 });
             }
             
         } catch (error) {
-            console.error('Error applying Enhanced Gorilla Tag movement:', error);
+            console.error('Error applying Gorilla Tag movement:', error);
         }
     }
     
@@ -610,7 +441,6 @@ export class MovementController {
         this.activeSwingForces.clear();
         this.isGrounded = false;
         this.currentHeight = 0;
-        this.playerPosition.set(0, 0, 0);
     }
     
     // Get current movement state for debugging

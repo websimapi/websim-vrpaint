@@ -43,10 +43,6 @@ class VRDemo {
         this.debugPanel = new DebugPanel();
         this.movementController = new MovementController(this.sceneManager.getRenderer());
         
-        // Setup collision detection
-        const collisionObjects = this.sceneManager.getCollisionObjects();
-        this.movementController.setCollisionObjects(collisionObjects);
-        
         this.sceneManager.getRenderer().setAnimationLoop((time, frame) => this.render(time, frame));
     }
 

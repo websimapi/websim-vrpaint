@@ -78,7 +78,6 @@ export class SceneManager {
         const floor = new THREE.Mesh(floorGeometry, floorMaterial);
         floor.rotation.x = -Math.PI / 2;
         floor.receiveShadow = true;
-        floor.userData = { climbable: false, type: 'floor', isGround: true };
         this.scene.add(floor);
 
         // Grid helper
@@ -88,32 +87,6 @@ export class SceneManager {
         // Add climbable walls and swing points for Gorilla Tag gameplay
         this.addClimbableStructures();
         this.addSwingPoints();
-        
-        // Collect all collision objects for movement controller
-        this.setupCollisionObjects();
-    }
-    
-    setupCollisionObjects() {
-        const collisionObjects = [];
-        
-        // Recursively collect all meshes that should participate in collision
-        this.scene.traverse((child) => {
-            if (child.isMesh) {
-                // Add objects marked as climbable, swingable, or ground
-                if (child.userData.climbable || child.userData.swingable || 
-                    child.userData.isGround || child.userData.type) {
-                    collisionObjects.push(child);
-                }
-            }
-        });
-        
-        // Store collision objects for external access
-        this.collisionObjects = collisionObjects;
-        console.log(`Collected ${collisionObjects.length} collision objects`);
-    }
-    
-    getCollisionObjects() {
-        return this.collisionObjects || [];
     }
     
     addClimbableStructures() {
