@@ -43,6 +43,9 @@ class VRDemo {
         this.debugPanel = new DebugPanel();
         this.movementController = new MovementController(this.sceneManager.getRenderer());
         
+        // Make hand tracker globally accessible for drawing
+        window.handTracker = this.handTracking;
+        
         this.sceneManager.getRenderer().setAnimationLoop((time, frame) => this.render(time, frame));
     }
 
@@ -109,8 +112,11 @@ class VRDemo {
             // Update controller manager
             this.controllerManager.update(frame, this.sceneManager.getRenderer().xr);
             
-            // Update hand tracking (for movement only)
+            // Update hand tracking (for movement and drawing)
             this.handTracking.update(frame, this.sceneManager.getRenderer().xr, this.interactiveObjects);
+            
+            // Update interactive objects (including drawing)
+            this.interactiveObjects.update(time);
             
             // Update movement controller
             this.movementController.update(deltaTime, this.handTracking);
