@@ -30,12 +30,16 @@ export class BrushManager {
         brushGroup.add(ferrule);
         brushGroup.add(bristles);
         
+        // Rotate the brush to be held more naturally like a pencil
+        brushGroup.rotation.x = Math.PI / 2.5;
+        
         brushGroup.position.set(-0.2, 1.0, -0.3); // Moved closer to player
         brushGroup.userData = { 
             type: 'paintbrush', 
             grabbable: true,
             hasPaint: false,
-            paintColor: 0xff0000
+            paintColor: 0xff0000,
+            tipOffset: new THREE.Vector3(0, 0.135, 0) // Define tip offset for drawing
         };
         
         this.scene.add(brushGroup);
@@ -67,4 +71,3 @@ export class BrushManager {
         return this.brushObject?.userData.paintColor || 0xff0000;
     }
 }
-

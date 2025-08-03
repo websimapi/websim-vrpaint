@@ -68,8 +68,12 @@ export class InteractiveObjects {
         document.addEventListener('objectMoved', (event) => {
             const { objectType, position, object } = event.detail;
             if (objectType === 'paintbrush' && object.userData.hasPaint) {
+                // Calculate brush tip position in world space
+                const tipOffset = object.userData.tipOffset || new THREE.Vector3(0, 0.135, 0);
+                const brushTipPosition = object.localToWorld(tipOffset.clone());
+
                 this.drawingManager.updateDrawing(
-                    position, 
+                    brushTipPosition, 
                     object.userData.paintColor,
                     this.paletteManager.isBrushEnabled()
                 );

@@ -60,12 +60,6 @@ export class HandVisualization {
             return;
         }
         
-        const wristPosition = new THREE.Vector3(
-            wristJoint.position.x,
-            wristJoint.position.y,
-            wristJoint.position.z
-        );
-        
         // Create hand joints visualization with relative positioning
         let jointCount = 0;
         Object.keys(joints).forEach(jointName => {
@@ -89,8 +83,8 @@ export class HandVisualization {
             );
             
             // Convert to local space relative to avatar
-            avatar.worldToLocal(worldPos);
-            jointMesh.position.copy(worldPos);
+            const localPos = avatar.worldToLocal(worldPos);
+            jointMesh.position.copy(localPos);
             
             // Apply rotation
             jointMesh.quaternion.set(
@@ -112,16 +106,8 @@ export class HandVisualization {
         // Make sure the hand group is visible and properly positioned
         handGroup.visible = true;
         
-        // Position the hand group relative to avatar
-        if (wristJoint) {
-            const localWrist = new THREE.Vector3(
-                wristJoint.position.x,
-                wristJoint.position.y,
-                wristJoint.position.z
-            );
-            avatar.worldToLocal(localWrist);
-            handGroup.position.copy(localWrist);
-        }
+        // Position the hand group relative to avatar. The joints are already in local space, so no need to move the group.
+        handGroup.position.set(0, 0, 0);
     }
 
     getJointColor(jointName) {
@@ -198,10 +184,10 @@ export class HandVisualization {
                 );
                 
                 // Convert to local space
-                avatar.worldToLocal(startPos);
-                avatar.worldToLocal(endPos);
+                const localStartPos = avatar.worldToLocal(startPos);
+                const localEndPos = avatar.worldToLocal(endPos);
                 
-                const geometry = new THREE.BufferGeometry().setFromPoints([startPos, endPos]);
+                const geometry = new THREE.BufferGeometry().setFromPoints([localStartPos, localEndPos]);
                 const material = new THREE.LineBasicMaterial({ 
                     color: 0xffffff,
                     transparent: true,
