@@ -40,10 +40,28 @@ export class InteractionManager {
 
             this.grabbedObjects.set(handedness, closestObject);
             console.log(`${handedness} grabbed ${closestObject.userData.type}`);
-            
-            // Store the offset from the object's center to the grab point
-            const offset = closestObject.position.clone().sub(grabPosition);
-            closestObject.userData.grabOffset = offset;
+
+            // Get controller/hand orientation at the moment of grabbing
+            const handQuaternion = this.getHandQuaternion(handedness);
+
+            if (handQuaternion) {
+                // Store the offset from the controller to the object in the controller's local space
+                const worldToLocal = handQuaternion.clone().invert();
+                
+                // Position offset
+                const positionOffset = closestObject.position.clone().sub(grabPosition);
+                positionOffset.applyQuaternion(worldToLocal);
+                closestObject.userData.grabPositionOffset = positionOffset;
+
+                // Rotation offset
+                const rotationOffset = worldToLocal.multiply(closestObject.quaternion);
+                closestObject.userData.grabRotationOffset = rotationOffset;
+
+            } else {
+                // Fallback for position-only grabbing if rotation is not available
+                const offset = closestObject.position.clone().sub(grabPosition);
+                closestObject.userData.grabPositionOffset = offset;
+            }
         }
 
         return closestObject;
@@ -54,9 +72,12 @@ export class InteractionManager {
         if (grabbedObject) {
             console.log(`${handedness} released ${grabbedObject.userData.type}`);
             
-            // Clear grab offset
-            if (grabbedObject.userData.grabOffset) {
-                delete grabbedObject.userData.grabOffset;
+            // Clear grab offsets
+            if (grabbedObject.userData.grabPositionOffset) {
+                delete grabbedObject.userData.grabPositionOffset;
+            }
+            if (grabbedObject.userData.grabRotationOffset) {
+                delete grabbedObject.userData.grabRotationOffset;
             }
             
             this.grabbedObjects.delete(handedness);
@@ -75,13 +96,21 @@ export class InteractionManager {
     }
 
     updateGrabbedObjects() {
-        // Update grabbed object positions
+        // Update grabbed object positions and rotations
         this.grabbedObjects.forEach((object, handedness) => {
             const newPosition = this.getHandPosition(handedness);
-            if (newPosition) {
-                // Apply grab offset
-                if (object.userData.grabOffset) {
-                    object.position.copy(newPosition.clone().add(object.userData.grabOffset));
+            const newQuaternion = this.getHandQuaternion(handedness);
+
+            if (newPosition && newQuaternion) {
+                // Apply rotation offset
+                if (object.userData.grabRotationOffset) {
+                    object.quaternion.copy(newQuaternion).multiply(object.userData.grabRotationOffset);
+                }
+
+                // Apply position offset (rotated by the new hand orientation)
+                if (object.userData.grabPositionOffset) {
+                    const offset = object.userData.grabPositionOffset.clone().applyQuaternion(newQuaternion);
+                    object.position.copy(newPosition).add(offset);
                 } else {
                     object.position.copy(newPosition);
                 }
@@ -110,15 +139,8 @@ export class InteractionManager {
 
     getControllerPosition(handedness) {
         // Get controller position from scene manager
-        const controllers = this.scene.children.filter(child => 
-            child.userData && child.userData.isController && child.userData.handedness === handedness
-        );
-        
-        if (controllers.length > 0) {
-            return controllers[0].position.clone();
-        }
-        
-        return null;
+        const controllerData = this.getControllerData(handedness);
+        return controllerData ? controllerData.controller.position.clone() : null;
     }
 
     getHandPosition(handedness) {
@@ -131,6 +153,23 @@ export class InteractionManager {
         
         // Fallback to controller position
         return this.getControllerPosition(handedness);
+    }
+
+    getControllerQuaternion(handedness) {
+        const controllerData = this.getControllerData(handedness);
+        return controllerData ? controllerData.controller.quaternion.clone() : null;
+    }
+
+    getHandQuaternion(handedness) {
+        // For now, hand tracking doesn't provide a reliable single orientation.
+        // We'll use the controller's orientation as the primary source for rotation.
+        return this.getControllerQuaternion(handedness);
+    }
+    
+    getControllerData(handedness) {
+        if (!window.sceneManager) return null;
+        const controllers = window.sceneManager.getControllers();
+        return controllers.find(c => c.handedness === handedness);
     }
 
     distanceToGrabbable(point, object) {

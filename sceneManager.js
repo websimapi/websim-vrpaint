@@ -9,6 +9,8 @@ export class SceneManager {
         this.renderer = null;
         this.controllers = [];
         this.hands = [];
+
+        window.sceneManager = this;
     }
 
     setupScene() {
@@ -96,7 +98,8 @@ export class SceneManager {
                 grip: controllerGrip,
                 controller: controller,
                 line: null, // No line for now
-                id: i
+                id: i,
+                handedness: null // will be set on 'connected' event
             });
 
             // Hand tracking
@@ -151,6 +154,11 @@ export class SceneManager {
                 event: event,
                 inputSource: event.data
             });
+            // Set handedness on our controller object
+            const controllerData = this.controllers.find(c => c.id === index);
+            if (controllerData) {
+                controllerData.handedness = event.data.handedness;
+            }
         });
 
         controller.addEventListener('disconnected', (event) => {
@@ -158,6 +166,11 @@ export class SceneManager {
                 controllerId: index,
                 event: event
             });
+            // Clear handedness
+            const controllerData = this.controllers.find(c => c.id === index);
+            if (controllerData) {
+                controllerData.handedness = null;
+            }
         });
     }
 
