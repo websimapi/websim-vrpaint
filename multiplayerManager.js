@@ -7,16 +7,17 @@ export class MultiplayerManager {
         this.renderer = renderer;
         this.room = null;
         this.playerAvatars = new Map();
-        this.playerHands = new Map(); // Store hand visualizations
         this.isVRMode = false;
         this.localPlayerPosition = { x: 0, y: 1.6, z: 5 };
         this.localPlayerRotation = { x: 0, y: 0, z: 0 };
-        this.localHandData = new Map(); // Store local hand tracking data
         this.desktopControls = {
             mouseDown: false,
             mousePosition: { x: 0, y: 0 },
             drawing: false
         };
+        
+        // Hand tracking for multiplayer
+        this.remoteHandData = new Map();
         
         // Desktop controls are now set up conditionally from main.js
     }
@@ -35,14 +36,12 @@ export class MultiplayerManager {
                 isVR: this.isVRMode,
                 drawing: false,
                 brushColor: 0xff0000,
-                handTracking: {}, // Initialize hand tracking data
                 timestamp: Date.now()
             });
 
             // Subscribe to presence changes
             this.room.subscribePresence((presence) => {
                 this.updatePlayerAvatars(presence);
-                this.updatePlayerHands(presence);
             });
 
             // Subscribe to room state changes
@@ -70,8 +69,18 @@ export class MultiplayerManager {
                     case "strokeEnd":
                         this.handleRemoteStrokeEnd(data);
                         break;
+                    case "handTracking":
+                        this.handleRemoteHandTracking(data);
+                        break;
                 }
             };
+            
+            // Listen for local hand tracking data (only in VR mode)
+            document.addEventListener('handTrackingData', (event) => {
+                if (this.isVRMode) {
+                    this.broadcastHandTracking(event.detail);
+                }
+            });
 
         } catch (error) {
             console.error('Failed to initialize multiplayer:', error);
@@ -322,6 +331,16 @@ export class MultiplayerManager {
             const headset = new THREE.Mesh(headsetGeometry, headsetMaterial);
             headset.position.y = 0.1;
             avatarGroup.add(headset);
+            
+            // Add controller representations
+            for (let i = 0; i < 2; i++) {
+                const controllerGeometry = new THREE.CylinderGeometry(0.02, 0.02, 0.1, 8);
+                const controllerMaterial = new THREE.MeshBasicMaterial({ color: 0x666666 });
+                const controller = new THREE.Mesh(controllerGeometry, controllerMaterial);
+                controller.name = i === 0 ? 'leftController' : 'rightController';
+                controller.position.set(i === 0 ? -0.3 : 0.3, 0, -0.1);
+                avatarGroup.add(controller);
+            }
         } else {
             // Desktop user - show simple body
             const bodyGeometry = new THREE.CylinderGeometry(0.05, 0.08, 0.3, 8);
@@ -376,9 +395,6 @@ export class MultiplayerManager {
             this.playerAvatars.delete(clientId);
             console.log(`Removed avatar for client ${clientId}`);
         }
-        
-        // Also remove hands when avatar is removed
-        this.removePlayerHands(clientId);
     }
 
     updateVRMode(isVR) {
@@ -439,159 +455,135 @@ export class MultiplayerManager {
         // For now, we're using events for real-time drawing sync
     }
 
-    updateHandTracking(handedness, handData) {
-        // Store local hand data
-        this.localHandData.set(handedness, handData);
-
-        // Update presence with hand tracking data (throttled)
-        const now = Date.now();
-        if (!this.lastHandUpdate || now - this.lastHandUpdate > 30) { // 30ms throttle for smooth hand updates
-            const handTrackingData = {};
-            this.localHandData.forEach((data, hand) => {
-                handTrackingData[hand] = data;
-            });
-
-            this.room.updatePresence({
-                handTracking: handTrackingData,
-                timestamp: now
-            });
-            this.lastHandUpdate = now;
+    broadcastHandTracking(handData) {
+        if (!this.room) return;
+        
+        this.room.send({
+            type: "handTracking",
+            handedness: handData.handedness,
+            joints: handData.joints,
+            clientId: this.room.clientId,
+            timestamp: handData.timestamp
+        });
+    }
+    
+    handleRemoteHandTracking(data) {
+        if (data.clientId === this.room.clientId) return;
+        
+        // Store remote hand data
+        if (!this.remoteHandData.has(data.clientId)) {
+            this.remoteHandData.set(data.clientId, {});
         }
+        
+        this.remoteHandData.get(data.clientId)[data.handedness] = {
+            joints: data.joints,
+            timestamp: data.timestamp
+        };
+        
+        // Update hand visualization for this player
+        this.updatePlayerHandVisualization(data.clientId, data.handedness, data.joints);
     }
-
-    updatePlayerHands(presence) {
-        // Update hands for all connected players
-        Object.keys(presence).forEach(clientId => {
-            if (clientId === this.room.clientId) return; // Skip self
-            
-            const playerData = presence[clientId];
-            const peerData = this.room.peers[clientId];
-            
-            if (playerData && playerData.handTracking && peerData) {
-                this.createOrUpdatePlayerHands(clientId, playerData.handTracking, peerData);
-            }
-        });
-
-        // Remove hands for disconnected players
-        this.playerHands.forEach((handGroup, clientId) => {
-            if (!presence[clientId]) {
-                this.removePlayerHands(clientId);
-            }
-        });
-    }
-
-    createOrUpdatePlayerHands(clientId, handTrackingData, peerData) {
-        let handGroup = this.playerHands.get(clientId);
+    
+    updatePlayerHandVisualization(clientId, handedness, joints) {
+        const avatar = this.playerAvatars.get(clientId);
+        if (!avatar) return;
+        
+        const handGroupName = `${handedness}Hand`;
+        let handGroup = avatar.getObjectByName(handGroupName);
         
         if (!handGroup) {
-            // Create new hand group
             handGroup = new THREE.Group();
-            handGroup.name = `hands_${clientId}`;
-            this.playerHands.set(clientId, handGroup);
-            this.scene.add(handGroup);
-            console.log(`Created hands for ${peerData.username}`);
+            handGroup.name = handGroupName;
+            avatar.add(handGroup);
         }
-
-        // Clear existing hand visuals
+        
+        // Clear existing hand visualization
         handGroup.clear();
-
-        // Create hand visuals for each hand
-        Object.keys(handTrackingData).forEach(handedness => {
-            const handData = handTrackingData[handedness];
-            if (handData && handData.joints) {
-                const handMesh = this.createHandVisualization(handData, handedness);
-                handGroup.add(handMesh);
-            }
-        });
-    }
-
-    createHandVisualization(handData, handedness) {
-        const handGroup = new THREE.Group();
-        handGroup.name = `${handedness}_hand`;
-
-        // Color coding for hands
-        const handColor = handedness === 'left' ? 0x00ff00 : 0x0000ff;
-        const pinchColor = handData.gestures.pinching ? 0xff0000 : handColor;
-
-        // Create joint spheres
-        Object.keys(handData.joints).forEach(jointName => {
-            const joint = handData.joints[jointName];
-            const jointGeometry = new THREE.SphereGeometry(0.008, 8, 8);
+        
+        // Create hand joints visualization
+        Object.keys(joints).forEach(jointName => {
+            const jointData = joints[jointName];
+            if (!jointData) return;
+            
+            // Create joint sphere
+            const jointGeometry = new THREE.SphereGeometry(0.005, 4, 4);
             const jointMaterial = new THREE.MeshBasicMaterial({ 
-                color: jointName.includes('tip') ? pinchColor : handColor,
+                color: this.getJointColor(jointName),
                 transparent: true,
                 opacity: 0.8
             });
             const jointMesh = new THREE.Mesh(jointGeometry, jointMaterial);
             
             jointMesh.position.set(
-                joint.position.x,
-                joint.position.y,
-                joint.position.z
+                jointData.position.x,
+                jointData.position.y,
+                jointData.position.z
             );
             
-            jointMesh.name = jointName;
+            jointMesh.quaternion.set(
+                jointData.rotation.x,
+                jointData.rotation.y,
+                jointData.rotation.z,
+                jointData.rotation.w
+            );
+            
             handGroup.add(jointMesh);
         });
-
-        // Create connections between joints
-        if (handData.joints.wrist && handData.joints.indexTip) {
-            const lineGeometry = new THREE.BufferGeometry().setFromPoints([
-                new THREE.Vector3(handData.joints.wrist.position.x, handData.joints.wrist.position.y, handData.joints.wrist.position.z),
-                new THREE.Vector3(handData.joints.indexTip.position.x, handData.joints.indexTip.position.y, handData.joints.indexTip.position.z)
-            ]);
-            const lineMaterial = new THREE.LineBasicMaterial({ 
-                color: handColor, 
-                transparent: true, 
-                opacity: 0.6 
-            });
-            const line = new THREE.Line(lineGeometry, lineMaterial);
-            handGroup.add(line);
-        }
-
-        if (handData.joints.wrist && handData.joints.thumbTip) {
-            const lineGeometry = new THREE.BufferGeometry().setFromPoints([
-                new THREE.Vector3(handData.joints.wrist.position.x, handData.joints.wrist.position.y, handData.joints.wrist.position.z),
-                new THREE.Vector3(handData.joints.thumbTip.position.x, handData.joints.thumbTip.position.y, handData.joints.thumbTip.position.z)
-            ]);
-            const lineMaterial = new THREE.LineBasicMaterial({ 
-                color: handColor, 
-                transparent: true, 
-                opacity: 0.6 
-            });
-            const line = new THREE.Line(lineGeometry, lineMaterial);
-            handGroup.add(line);
-        }
-
-        // Add pinch indicator
-        if (handData.gestures.pinching && handData.joints.indexTip && handData.joints.thumbTip) {
-            const pinchPos = new THREE.Vector3(
-                (handData.joints.indexTip.position.x + handData.joints.thumbTip.position.x) / 2,
-                (handData.joints.indexTip.position.y + handData.joints.thumbTip.position.y) / 2,
-                (handData.joints.indexTip.position.z + handData.joints.thumbTip.position.z) / 2
-            );
-            
-            const pinchGeometry = new THREE.SphereGeometry(0.015, 8, 8);
-            const pinchMaterial = new THREE.MeshBasicMaterial({ 
-                color: 0xff0000, 
-                transparent: true, 
-                opacity: handData.gestures.pinchStrength 
-            });
-            const pinchIndicator = new THREE.Mesh(pinchGeometry, pinchMaterial);
-            pinchIndicator.position.copy(pinchPos);
-            pinchIndicator.name = 'pinchIndicator';
-            handGroup.add(pinchIndicator);
-        }
-
-        return handGroup;
+        
+        // Connect joints with lines for better hand visualization
+        this.createHandSkeleton(handGroup, joints);
     }
-
-    removePlayerHands(clientId) {
-        const handGroup = this.playerHands.get(clientId);
-        if (handGroup) {
-            this.scene.remove(handGroup);
-            this.playerHands.delete(clientId);
-            console.log(`Removed hands for client ${clientId}`);
-        }
+    
+    getJointColor(jointName) {
+        // Color code different parts of the hand
+        if (jointName.includes('thumb')) return 0xff4444;
+        if (jointName.includes('index')) return 0x44ff44;
+        if (jointName.includes('middle')) return 0x4444ff;
+        if (jointName.includes('ring')) return 0xffff44;
+        if (jointName.includes('pinky')) return 0xff44ff;
+        if (jointName.includes('wrist')) return 0xffffff;
+        return 0x888888;
+    }
+    
+    createHandSkeleton(handGroup, joints) {
+        // Define hand bone connections
+        const connections = [
+            ['wrist', 'thumb-tip'],
+            ['wrist', 'index-finger-phalanx-proximal'],
+            ['wrist', 'middle-finger-phalanx-proximal'],
+            ['wrist', 'ring-finger-phalanx-proximal'],
+            ['wrist', 'pinky-finger-phalanx-proximal'],
+            ['index-finger-phalanx-proximal', 'index-finger-tip'],
+            ['middle-finger-phalanx-proximal', 'middle-finger-tip'],
+            ['ring-finger-phalanx-proximal', 'ring-finger-tip'],
+            ['pinky-finger-phalanx-proximal', 'pinky-finger-tip']
+        ];
+        
+        connections.forEach(([startJoint, endJoint]) => {
+            const startData = joints[startJoint];
+            const endData = joints[endJoint];
+            
+            if (startData && endData) {
+                const startPos = new THREE.Vector3(
+                    startData.position.x,
+                    startData.position.y,
+                    startData.position.z
+                );
+                const endPos = new THREE.Vector3(
+                    endData.position.x,
+                    endData.position.y,
+                    endData.position.z
+                );
+                
+                const geometry = new THREE.BufferGeometry().setFromPoints([startPos, endPos]);
+                const material = new THREE.LineBasicMaterial({ 
+                    color: 0xcccccc,
+                    transparent: true,
+                    opacity: 0.6
+                });
+                const line = new THREE.Line(geometry, material);
+                handGroup.add(line);
+            }
+        });
     }
 }
