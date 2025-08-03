@@ -18,6 +18,8 @@ export class MultiplayerManager {
         
         // Hand tracking for multiplayer
         this.remoteHandData = new Map();
+        this.handUpdateInterval = 30; // Increase frequency (was 50ms, now 30ms)
+        this.lastHandBroadcast = 0;
         
         // Desktop controls are now set up conditionally from main.js
     }
@@ -78,6 +80,7 @@ export class MultiplayerManager {
             // Listen for local hand tracking data (only in VR mode)
             document.addEventListener('handTrackingData', (event) => {
                 if (this.isVRMode) {
+                    console.log('Broadcasting hand tracking data:', event.detail);
                     this.broadcastHandTracking(event.detail);
                 }
             });
@@ -458,17 +461,27 @@ export class MultiplayerManager {
     broadcastHandTracking(handData) {
         if (!this.room) return;
         
+        const now = Date.now();
+        if (now - this.lastHandBroadcast < this.handUpdateInterval) return;
+        
+        console.log(`Broadcasting ${handData.handedness} hand data with ${handData.validJointCount} joints`);
+        
         this.room.send({
             type: "handTracking",
             handedness: handData.handedness,
             joints: handData.joints,
             clientId: this.room.clientId,
-            timestamp: handData.timestamp
+            timestamp: handData.timestamp,
+            validJointCount: handData.validJointCount
         });
+        
+        this.lastHandBroadcast = now;
     }
     
     handleRemoteHandTracking(data) {
         if (data.clientId === this.room.clientId) return;
+        
+        console.log(`Received remote hand tracking from ${data.clientId}: ${data.handedness} hand with ${data.validJointCount} joints`);
         
         // Store remote hand data
         if (!this.remoteHandData.has(data.clientId)) {
@@ -486,7 +499,12 @@ export class MultiplayerManager {
     
     updatePlayerHandVisualization(clientId, handedness, joints) {
         const avatar = this.playerAvatars.get(clientId);
-        if (!avatar) return;
+        if (!avatar) {
+            console.log(`No avatar found for client ${clientId}`);
+            return;
+        }
+        
+        console.log(`Updating hand visualization for ${clientId} ${handedness} hand`);
         
         const handGroupName = `${handedness}Hand`;
         let handGroup = avatar.getObjectByName(handGroupName);
@@ -495,25 +513,28 @@ export class MultiplayerManager {
             handGroup = new THREE.Group();
             handGroup.name = handGroupName;
             avatar.add(handGroup);
+            console.log(`Created new hand group for ${clientId} ${handedness}`);
         }
         
         // Clear existing hand visualization
         handGroup.clear();
         
         // Create hand joints visualization
+        let jointCount = 0;
         Object.keys(joints).forEach(jointName => {
             const jointData = joints[jointName];
             if (!jointData) return;
             
-            // Create joint sphere
-            const jointGeometry = new THREE.SphereGeometry(0.005, 4, 4);
+            // Create joint sphere - make them bigger and more visible
+            const jointGeometry = new THREE.SphereGeometry(0.01, 6, 6); // Increased size
             const jointMaterial = new THREE.MeshBasicMaterial({ 
                 color: this.getJointColor(jointName),
                 transparent: true,
-                opacity: 0.8
+                opacity: 0.9 // More opaque
             });
             const jointMesh = new THREE.Mesh(jointGeometry, jointMaterial);
             
+            // Position relative to the avatar's world position
             jointMesh.position.set(
                 jointData.position.x,
                 jointData.position.y,
@@ -528,12 +549,18 @@ export class MultiplayerManager {
             );
             
             handGroup.add(jointMesh);
+            jointCount++;
         });
+        
+        console.log(`Added ${jointCount} joints to ${handedness} hand for ${clientId}`);
         
         // Connect joints with lines for better hand visualization
         this.createHandSkeleton(handGroup, joints);
+        
+        // Make sure the hand group is visible
+        handGroup.visible = true;
     }
-    
+
     getJointColor(jointName) {
         // Color code different parts of the hand
         if (jointName.includes('thumb')) return 0xff4444;
@@ -559,6 +586,7 @@ export class MultiplayerManager {
             ['pinky-finger-phalanx-proximal', 'pinky-finger-tip']
         ];
         
+        let lineCount = 0;
         connections.forEach(([startJoint, endJoint]) => {
             const startData = joints[startJoint];
             const endData = joints[endJoint];
@@ -577,13 +605,17 @@ export class MultiplayerManager {
                 
                 const geometry = new THREE.BufferGeometry().setFromPoints([startPos, endPos]);
                 const material = new THREE.LineBasicMaterial({ 
-                    color: 0xcccccc,
+                    color: 0xffffff, // White lines for better visibility
                     transparent: true,
-                    opacity: 0.6
+                    opacity: 0.8, // More opaque
+                    linewidth: 2 // Thicker lines
                 });
                 const line = new THREE.Line(geometry, material);
                 handGroup.add(line);
+                lineCount++;
             }
         });
+        
+        console.log(`Added ${lineCount} skeleton lines to hand`);
     }
 }

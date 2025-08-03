@@ -8,10 +8,10 @@ export class HandTracking {
         this.pinchStartTime = new Map(); // Track when pinch started
         this.minPinchDuration = 100; // Minimum pinch duration in ms
         
-        // Hand tracking data for multiplayer
+        // Hand tracking data for multiplayer - increased frequency
         this.handJointData = new Map(); // Store joint positions for each hand
         this.lastHandUpdate = 0;
-        this.handUpdateInterval = 50; // Update every 50ms (20fps)
+        this.handUpdateInterval = 30; // Update every 30ms (33fps, was 50ms)
     }
 
     update(frame, xr, interactiveObjects) {
@@ -106,16 +106,19 @@ export class HandTracking {
             }
         });
         
-        // Only send if we have enough valid joints
-        if (validJointCount >= 5) {
+        // Lower threshold - send if we have at least 3 joints (was 5)
+        if (validJointCount >= 3) {
             this.handJointData.set(handedness, jointData);
+            
+            console.log(`Collecting hand tracking data for ${handedness} with ${validJointCount} joints`);
             
             // Dispatch hand tracking data event for multiplayer
             document.dispatchEvent(new CustomEvent('handTrackingData', {
                 detail: {
                     handedness,
                     joints: jointData,
-                    timestamp: now
+                    timestamp: now,
+                    validJointCount
                 }
             }));
             
