@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>WebXR VR Controller Demo - Multiplayer</title>
+    <title>WebXR VR Controller Demo</title>
     <link rel="stylesheet" href="styles.css">
     <script type="importmap">
     {
@@ -14,24 +14,22 @@
     }
     </script>
 </head>
-<body class="desktop-only">
+<body>
     <div id="info">
-        <h1>WebXR VR Multiplayer Paint</h1>
-        <p>Enter VR or use mouse/touch to paint with others!</p>
-        <div id="status">Loading...</div>
+        <h1>WebXR VR Controller Demo</h1>
+        <p>Enter VR to test hand tracking and controller input</p>
+        <div id="status">WebXR not supported</div>
     </div>
     
     <div id="controls-info">
         <h3>Controls:</h3>
         <ul>
-            <li><strong>VR Mode:</strong></li>
-            <li>- Pinch to grab palette colors</li>
-            <li>- Grab paintbrush and draw in 3D</li>
-            <li>- See other players as avatars</li>
-            <li><strong>Desktop Mode:</strong></li>
-            <li>- Click and drag to paint</li>
-            <li>- View and collaborate with VR users</li>
-            <li>- Real-time synchronized drawing</li>
+            <li>Left Thumbstick: Move forward/back, strafe left/right</li>
+            <li>Right Thumbstick: Rotate left/right, move up/down</li>
+            <li>Left Hand Pinch & Hold: Hand-based movement</li>
+            <li>Trigger: Primary select</li>
+            <li>Grip: Secondary select</li>
+            <li>A/X Button: Change colors</li>
         </ul>
     </div>
 
@@ -39,10 +37,6 @@
         <h3>Debug Status</h3>
         <button onclick="copyDebugLog()" style="margin-bottom: 10px; padding: 5px 10px; background: #4ecdc4; border: none; border-radius: 3px; color: white; cursor: pointer;">Copy Debug Log</button>
         <div id="debug-content">
-            <div class="debug-section">
-                <h4>Multiplayer</h4>
-                <div id="multiplayer-status">Not connected</div>
-            </div>
             <div class="debug-section">
                 <h4>WebXR Session</h4>
                 <div id="session-status">Not in VR</div>

@@ -16,6 +16,17 @@ export class HandTracking {
         this.grabObjects = new Map(); // Objects being grabbed
         this.swingForces = new Map(); // Forces applied during swinging
         this.climbGrabbed = new Map(); // Whether hand is grabbing for climbing
+        
+        // Wall climbing detection
+        this.climbSurfaces = new Map(); // Active climbing surfaces for each hand
+        this.wallDetectionRadius = 0.4; // Distance to detect walls for climbing
+        this.raycaster = new THREE.Raycaster();
+        this.movementController = null; // Will be set externally
+    }
+    
+    // Set movement controller reference for collision detection
+    setMovementController(movementController) {
+        this.movementController = movementController;
     }
 
     update(frame, xr, interactiveObjects) {
@@ -99,24 +110,166 @@ export class HandTracking {
         const wasGrabbing = this.grabStates.get(handedness) || false;
         
         if (isGrabbing && !wasGrabbing) {
-            // Start grab - find nearest grabbable surface or object
-            const nearestGrabbable = this.findNearestGrabbable(handCenter, interactiveObjects);
+            // Start grab - check for climbable surfaces first
+            const climbableSurface = this.findNearestClimbableSurface(handCenter);
             
-            if (nearestGrabbable) {
-                this.startGorillaTagGrab(handedness, handCenter, nearestGrabbable);
+            if (climbableSurface) {
+                this.startWallClimbing(handedness, handCenter, climbableSurface);
             } else {
-                // Grab empty space for push-off movement
-                this.startAirGrab(handedness, handCenter);
+                // Check for other grabbable objects
+                const nearestGrabbable = this.findNearestGrabbable(handCenter, interactiveObjects);
+                
+                if (nearestGrabbable) {
+                    this.startGorillaTagGrab(handedness, handCenter, nearestGrabbable);
+                } else {
+                    // Grab empty space for push-off movement
+                    this.startAirGrab(handedness, handCenter);
+                }
             }
         } else if (!isGrabbing && wasGrabbing) {
             // End grab - apply momentum from swing/climb
-            this.endGorillaTagGrab(handedness);
+            if (this.climbSurfaces.has(handedness)) {
+                this.endWallClimbing(handedness);
+            } else {
+                this.endGorillaTagGrab(handedness);
+            }
         } else if (isGrabbing && wasGrabbing) {
             // Continue grab - update swing/climb forces
-            this.updateGorillaTagGrab(handedness, handCenter);
+            if (this.climbSurfaces.has(handedness)) {
+                this.updateWallClimbing(handedness, handCenter);
+            } else {
+                this.updateGorillaTagGrab(handedness, handCenter);
+            }
         }
         
         this.grabStates.set(handedness, isGrabbing);
+    }
+    
+    findNearestClimbableSurface(handPosition) {
+        if (!this.movementController) return null;
+        
+        const climbableObjects = this.movementController.climbableObjects || [];
+        let nearestSurface = null;
+        let nearestDistance = this.wallDetectionRadius;
+        
+        climbableObjects.forEach(object => {
+            // For walls and climbable surfaces
+            if (object.userData && (object.userData.climbable || object.userData.type === 'wall' || object.userData.type === 'hold')) {
+                let distance;
+                
+                // Calculate distance to surface
+                if (object.geometry && object.geometry.type === 'BoxGeometry') {
+                    // For box geometries, find distance to closest face
+                    const box = new THREE.Box3().setFromObject(object);
+                    const closestPoint = box.clampPoint(handPosition, new THREE.Vector3());
+                    distance = handPosition.distanceTo(closestPoint);
+                } else {
+                    // For other geometries, use center distance
+                    distance = handPosition.distanceTo(object.position);
+                }
+                
+                if (distance < nearestDistance) {
+                    nearestDistance = distance;
+                    nearestSurface = object;
+                }
+            }
+        });
+        
+        return nearestSurface;
+    }
+    
+    startWallClimbing(handedness, handPosition, surface) {
+        this.grabPositions.set(handedness, handPosition.clone());
+        this.climbSurfaces.set(handedness, surface);
+        this.climbGrabbed.set(handedness, true);
+        this.swingForces.set(handedness, new THREE.Vector3());
+        
+        console.log(`${handedness} hand started wall climbing on:`, surface.userData?.type || 'wall');
+        
+        // Dispatch climb start event
+        document.dispatchEvent(new CustomEvent('handClimbStart', {
+            detail: { 
+                handedness, 
+                position: handPosition.clone(),
+                surface: surface,
+                timestamp: Date.now()
+            }
+        }));
+    }
+    
+    updateWallClimbing(handedness, currentHandPosition) {
+        const grabStartPos = this.grabPositions.get(handedness);
+        const surface = this.climbSurfaces.get(handedness);
+        const velocity = this.grabVelocities.get(handedness) || new THREE.Vector3();
+        
+        if (!grabStartPos || !surface) return;
+        
+        // Calculate movement delta since grab started
+        const movementDelta = new THREE.Vector3().subVectors(currentHandPosition, grabStartPos);
+        
+        // Calculate climb force - enhanced for wall climbing
+        const climbForce = new THREE.Vector3()
+            .copy(movementDelta)
+            .multiplyScalar(-10.0) // Higher force multiplier for climbing
+            .add(velocity.clone().multiplyScalar(3.0)); // More velocity influence
+        
+        // Add extra upward force when climbing
+        if (movementDelta.y > 0) {
+            climbForce.y *= 1.8; // Extra boost for upward climbing
+        }
+        
+        this.swingForces.set(handedness, climbForce);
+        
+        // Dispatch climb update
+        document.dispatchEvent(new CustomEvent('handClimbUpdate', {
+            detail: { 
+                handedness, 
+                position: currentHandPosition.clone(),
+                force: climbForce.clone(),
+                surface: surface,
+                timestamp: Date.now()
+            }
+        }));
+    }
+    
+    endWallClimbing(handedness) {
+        const surface = this.climbSurfaces.get(handedness);
+        const climbForce = this.swingForces.get(handedness);
+        const velocity = this.grabVelocities.get(handedness) || new THREE.Vector3();
+        
+        if (surface && climbForce) {
+            // Apply climbing momentum with enhanced release force
+            let momentum = climbForce.clone().multiplyScalar(1.2);
+            momentum.add(velocity.clone().multiplyScalar(4.0)); // Higher velocity boost for climb release
+            
+            console.log(`${handedness} hand released wall climb with momentum:`, momentum);
+            
+            document.dispatchEvent(new CustomEvent('climbRelease', {
+                detail: { 
+                    handedness, 
+                    momentum: momentum.clone(),
+                    isClimbing: true,
+                    surface: surface,
+                    timestamp: Date.now()
+                }
+            }));
+        }
+        
+        // Dispatch climb end event
+        document.dispatchEvent(new CustomEvent('handClimbEnd', {
+            detail: { 
+                handedness,
+                surface: surface,
+                timestamp: Date.now()
+            }
+        }));
+        
+        // Clean up climb state
+        this.climbSurfaces.delete(handedness);
+        this.climbGrabbed.delete(handedness);
+        this.grabPositions.delete(handedness);
+        this.grabObjects.delete(handedness);
+        this.swingForces.delete(handedness);
     }
 
     findNearestGrabbable(handPosition, interactiveObjects) {
@@ -453,5 +606,17 @@ export class HandTracking {
 
     getLastPinchPosition(handedness) {
         return this.lastPinchPositions.get(handedness);
+    }
+
+    isClimbing(handedness) {
+        return this.climbSurfaces.has(handedness);
+    }
+    
+    getClimbingSurface(handedness) {
+        return this.climbSurfaces.get(handedness);
+    }
+    
+    getAllClimbingSurfaces() {
+        return Array.from(this.climbSurfaces.values());
     }
 }

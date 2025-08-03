@@ -43,6 +43,10 @@ class VRDemo {
         this.debugPanel = new DebugPanel();
         this.movementController = new MovementController(this.sceneManager.getRenderer());
         
+        // Set up cross-references for collision detection and wall climbing
+        this.movementController.setScene(this.sceneManager.getScene());
+        this.handTracking.setMovementController(this.movementController);
+        
         this.sceneManager.getRenderer().setAnimationLoop((time, frame) => this.render(time, frame));
     }
 
