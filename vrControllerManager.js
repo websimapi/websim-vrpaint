@@ -184,10 +184,12 @@ export class VRControllerManager {
     }
 
     updateControllerVisuals(controller) {
-        // Update controller ray visibility and color based on interaction state
+        // Update controller ray visibility with better VR-optimized colors
         if (controller.line) {
-            controller.line.material.opacity = 0.7;
-            controller.line.material.color.setHex(0x00ffff);
+            controller.line.material.opacity = 0.8;
+            controller.line.material.color.setHex(0x00ff00); // Bright green for visibility
+            // Ensure proper rendering order to prevent artifacts
+            controller.line.renderOrder = 1000;
         }
     }
 

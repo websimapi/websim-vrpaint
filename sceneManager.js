@@ -14,62 +14,56 @@ export class SceneManager {
     setupScene() {
         this.scene = new THREE.Scene();
         
-        // Simplified background
-        this.scene.background = new THREE.Color(0x202020);
+        // Use a clearer background to prevent VR artifacts
+        this.scene.background = new THREE.Color(0x87CEEB); // Sky blue
         
-        // Add fog for depth perception
-        this.scene.fog = new THREE.Fog(0x202020, 20, 100);
+        // Remove fog to prevent VR rendering issues
+        // this.scene.fog = new THREE.Fog(0x202020, 20, 100);
 
         this.camera = new THREE.PerspectiveCamera(
             70, 
             window.innerWidth / window.innerHeight, 
-            0.01, 
-            1000
+            0.1, // Increased near plane to prevent precision issues
+            500  // Reduced far plane for better performance
         );
 
         this.renderer = new THREE.WebGLRenderer({ 
             antialias: true,
-            alpha: true 
+            alpha: false  // Disable alpha for better VR performance
         });
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // Cap pixel ratio for performance
         this.renderer.setSize(window.innerWidth, window.innerHeight);
         this.renderer.xr.enabled = true;
-        this.renderer.shadowMap.enabled = true;
-        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        
+        // Simplify renderer settings for VR optimization
+        this.renderer.shadowMap.enabled = false; // Disable shadows to prevent artifacts
         this.renderer.outputEncoding = THREE.sRGBEncoding;
-        this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        this.renderer.toneMappingExposure = 1.0;
+        // Remove tone mapping that might cause artifacts
+        // this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        // this.renderer.toneMappingExposure = 1.0;
         
         document.body.appendChild(this.renderer.domElement);
     }
 
     setupLighting() {
-        // Simplified ambient light
-        const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
+        // Brighter ambient light for better VR visibility
+        const ambientLight = new THREE.AmbientLight(0x404040, 1.2);
         this.scene.add(ambientLight);
 
-        // Single directional light
+        // Simplified directional light without shadows
         const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
         directionalLight.position.set(10, 20, 10);
-        directionalLight.castShadow = true;
-        
-        // Optimized shadow settings
-        directionalLight.shadow.mapSize.width = 1024;
-        directionalLight.shadow.mapSize.height = 1024;
-        directionalLight.shadow.camera.near = 0.1;
-        directionalLight.shadow.camera.far = 50;
-        directionalLight.shadow.camera.left = -25;
-        directionalLight.shadow.camera.right = 25;
-        directionalLight.shadow.camera.top = 25;
-        directionalLight.shadow.camera.bottom = -25;
+        // Disable shadows to prevent VR artifacts
+        directionalLight.castShadow = false;
         
         this.scene.add(directionalLight);
     }
 
     setupEnvironment() {
-        // Simplified background
-        this.scene.background = new THREE.Color(0x202020);
-        this.scene.fog = new THREE.Fog(0x202020, 20, 100);
+        // Use a clearer background color instead of dark gray to prevent VR artifacts
+        this.scene.background = new THREE.Color(0x87CEEB); // Sky blue
+        // Remove fog entirely as it can cause artifacts in VR
+        // this.scene.fog = new THREE.Fog(0x202020, 20, 100);
     }
 
     setupControllers(onControllerEvent) {
@@ -87,18 +81,18 @@ export class SceneManager {
             this.setupControllerEvents(controller, i, onControllerEvent);
             this.scene.add(controller);
 
-            // Enhanced targeting ray
+            // Enhanced targeting ray with better visibility
             const geometry = new THREE.BufferGeometry().setFromPoints([
                 new THREE.Vector3(0, 0, 0),
                 new THREE.Vector3(0, 0, -1)
             ]);
             const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({
-                color: 0x00ffff,
+                color: 0x00ff00, // Bright green instead of cyan
                 transparent: true,
-                opacity: 0.7,
-                linewidth: 2
+                opacity: 0.8,
+                linewidth: 3 // Thicker line
             }));
-            line.scale.z = 8; // Longer ray for terrain interaction
+            line.scale.z = 5; // Shorter ray to prevent artifacts
             controller.add(line);
 
             this.controllers.push({
