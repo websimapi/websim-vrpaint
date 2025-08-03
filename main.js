@@ -5,6 +5,7 @@ import { InteractiveObjects } from './interactiveObjects.js';
 import { HandTracking } from './handTracking.js';
 import { DebugPanel } from './debugPanel.js';
 import { SceneManager } from './sceneManager.js';
+import { MovementController } from './movementController.js';
 
 class VRDemo {
     constructor() {
@@ -13,9 +14,11 @@ class VRDemo {
         this.interactiveObjects = null;
         this.handTracking = null;
         this.debugPanel = null;
+        this.movementController = null;
         
         // Debug tracking
         this.lastInputTime = Date.now();
+        this.lastFrameTime = 0;
         
         this.init();
     }
@@ -38,6 +41,7 @@ class VRDemo {
         this.interactiveObjects = new InteractiveObjects(this.sceneManager.getScene(), this.controllerManager);
         this.handTracking = new HandTracking();
         this.debugPanel = new DebugPanel();
+        this.movementController = new MovementController(this.sceneManager.getRenderer());
         
         this.sceneManager.getRenderer().setAnimationLoop((time, frame) => this.render(time, frame));
     }
@@ -93,6 +97,10 @@ class VRDemo {
     }
 
     render(time, frame) {
+        // Calculate delta time
+        const deltaTime = this.lastFrameTime > 0 ? (time - this.lastFrameTime) / 1000 : 0;
+        this.lastFrameTime = time;
+
         if (frame) {
             // More verbose session debugging
             const session = this.sceneManager.getRenderer().xr.getSession();
@@ -147,6 +155,9 @@ class VRDemo {
             
             // Update hand tracking
             this.handTracking.update(frame, this.sceneManager.getRenderer().xr, this.interactiveObjects);
+            
+            // Update movement controller
+            this.movementController.update(deltaTime, this.handTracking);
         }
 
         this.sceneManager.getRenderer().render(this.sceneManager.getScene(), this.sceneManager.getCamera());
