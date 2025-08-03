@@ -99,7 +99,7 @@ export class MovementController {
     }
     
     setupEventListeners() {
-        // Traditional thumbstick input (now secondary)
+        // Remove old conflicting event listeners and add new simplified ones
         document.addEventListener('debugInput', (event) => {
             const detail = event.detail;
             if (detail.type === 'thumbstick') {
@@ -107,77 +107,31 @@ export class MovementController {
             }
         });
         
-        // Gorilla Tag hand-based movement events
-        document.addEventListener('swingStart', (event) => {
+        // New simplified Gorilla Tag movement events
+        document.addEventListener('gorillaGrabStart', (event) => {
             const detail = event.detail;
-            console.log(`Swing started with ${detail.handedness} hand`);
+            console.log(`Gorilla grab started with ${detail.handedness} hand`);
         });
         
-        document.addEventListener('swingUpdate', (event) => {
+        document.addEventListener('gorillaGrabUpdate', (event) => {
             const detail = event.detail;
-            this.activeSwingForces.set(detail.handedness, detail.force);
+            this.applyGorillaForce(detail.handedness, detail.force);
         });
         
-        document.addEventListener('swingRelease', (event) => {
+        document.addEventListener('gorillaGrabRelease', (event) => {
             const detail = event.detail;
-            this.applySwingMomentum(detail.handedness, detail.momentum);
-            this.activeSwingForces.delete(detail.handedness);
+            this.applyGorillaMomentum(detail.handedness, detail.momentum);
         });
         
-        document.addEventListener('climbStart', (event) => {
+        document.addEventListener('gorillaClimbUpdate', (event) => {
             const detail = event.detail;
-            console.log(`Climb started with ${detail.handedness} hand`);
+            this.applyClimbForce(detail.handedness, detail.force);
         });
         
-        document.addEventListener('climbUpdate', (event) => {
-            const detail = event.detail;
-            const force = detail.force.clone();
-            if (detail.isClimbing) {
-                force.multiplyScalar(this.climbBoost);
-            }
-            this.activeSwingForces.set(detail.handedness, force);
-        });
-        
-        document.addEventListener('climbRelease', (event) => {
-            const detail = event.detail;
-            let momentum = detail.momentum.clone();
-            if (detail.isClimbing) {
-                momentum.multiplyScalar(this.climbBoost);
-            }
-            this.applySwingMomentum(detail.handedness, momentum);
-            this.activeSwingForces.delete(detail.handedness);
-        });
-        
-        document.addEventListener('airGrab', (event) => {
-            const detail = event.detail;
-            console.log(`Air grab with ${detail.handedness} hand for push-off`);
-        });
-        
-        // Traditional hand pinch events (now secondary)
+        // Keep only essential pinch events for UI interaction
         document.addEventListener('handPinch', (event) => {
-            const detail = event.detail;
-            this.startHandMovement(detail.handedness, detail.position);
-        });
-        
-        document.addEventListener('handPinchEnd', (event) => {
-            const detail = event.detail;
-            this.endHandMovement(detail.handedness);
-        });
-        
-        // Enhanced climbing events
-        document.addEventListener('handClimbStart', (event) => {
-            const detail = event.detail;
-            this.startWallClimbing(detail.handedness, detail.position, detail.surface);
-        });
-        
-        document.addEventListener('handClimbUpdate', (event) => {
-            const detail = event.detail;
-            this.updateWallClimbing(detail.handedness, detail.position, detail.force);
-        });
-        
-        document.addEventListener('handClimbEnd', (event) => {
-            const detail = event.detail;
-            this.endWallClimbing(detail.handedness);
+            // Only for UI interaction, not movement
+            console.log(`Hand pinch for UI: ${event.detail.handedness}`);
         });
     }
     
@@ -354,19 +308,59 @@ export class MovementController {
         return resolvedPosition;
     }
     
-    applySwingMomentum(handedness, momentum) {
-        // Add momentum to current velocity with some scaling
-        const scaledMomentum = momentum.clone().multiplyScalar(0.8);
-        this.momentum.add(scaledMomentum);
+    applyGorillaForce(handedness, force) {
+        // Apply the force directly to momentum
+        const scaledForce = force.clone().multiplyScalar(0.016); // ~60fps scaling
+        this.momentum.add(scaledForce);
+        
+        // Limit momentum to prevent crazy speeds
+        if (this.momentum.length() > this.maxVelocity) {
+            this.momentum.normalize().multiplyScalar(this.maxVelocity);
+        }
+        
+        console.log(`Applied ${handedness} gorilla force:`, {
+            force: force.toArray().map(v => v.toFixed(3)),
+            newMomentum: this.momentum.toArray().map(v => v.toFixed(3)),
+            magnitude: this.momentum.length().toFixed(2)
+        });
+    }
+    
+    applyClimbForce(handedness, force) {
+        // Special handling for climbing forces
+        const scaledForce = force.clone().multiplyScalar(0.016); // ~60fps scaling
+        
+        // When climbing, override gravity temporarily
+        if (force.y > 0) {
+            this.momentum.y = Math.max(this.momentum.y, 0); // Don't let gravity pull down while climbing up
+        }
+        
+        this.momentum.add(scaledForce);
+        
+        // Higher limit for climbing
+        const climbMaxVelocity = this.maxVelocity * 1.2;
+        if (this.momentum.length() > climbMaxVelocity) {
+            this.momentum.normalize().multiplyScalar(climbMaxVelocity);
+        }
+        
+        console.log(`Applied ${handedness} climb force:`, {
+            force: force.toArray().map(v => v.toFixed(3)),
+            newMomentum: this.momentum.toArray().map(v => v.toFixed(3)),
+            magnitude: this.momentum.length().toFixed(2)
+        });
+    }
+    
+    applyGorillaMomentum(handedness, momentum) {
+        // Add momentum to current velocity
+        this.momentum.add(momentum);
         
         // Limit maximum velocity
         if (this.momentum.length() > this.maxVelocity) {
             this.momentum.normalize().multiplyScalar(this.maxVelocity);
         }
         
-        console.log(`Applied ${handedness} hand momentum:`, {
-            momentum: momentum.toArray(),
-            totalMomentum: this.momentum.toArray(),
+        console.log(`Applied ${handedness} release momentum:`, {
+            momentum: momentum.toArray().map(v => v.toFixed(3)),
+            totalMomentum: this.momentum.toArray().map(v => v.toFixed(3)),
             magnitude: this.momentum.length().toFixed(2)
         });
     }
@@ -531,44 +525,51 @@ export class MovementController {
     }
     
     updateGorillaTagPhysics(deltaTime) {
-        // Apply gravity if not grounded and not climbing
-        if (!this.isGrounded && !this.isClimbing && this.currentHeight > this.minHeight) {
-            this.momentum.add(this.gravity.clone().multiplyScalar(deltaTime));
-        }
+        // Apply gravity if not actively climbing
+        const isActivelyClimbing = this.climbingHands.size > 0;
         
-        // Reduced gravity when climbing
-        if (this.isClimbing && this.currentHeight > this.minHeight) {
-            this.momentum.add(this.gravity.clone().multiplyScalar(deltaTime * 0.3));
+        if (!this.isGrounded) {
+            if (isActivelyClimbing) {
+                // Reduced gravity when climbing
+                this.momentum.add(this.gravity.clone().multiplyScalar(deltaTime * 0.2));
+            } else {
+                // Full gravity when not climbing
+                this.momentum.add(this.gravity.clone().multiplyScalar(deltaTime));
+            }
         }
         
         // Apply friction
         const frictionRate = this.isGrounded ? this.groundFriction : 
-                           this.isClimbing ? 0.98 : this.friction;
+                           isActivelyClimbing ? 0.99 : this.friction; // Less friction when climbing
         this.momentum.multiplyScalar(frictionRate);
         
-        // Prevent infinite falling
-        if (this.momentum.y < -20) {
-            this.momentum.y = -20;
-        }
-        
-        // Enhanced climbing - allow higher upward momentum when climbing
-        const maxUpwardMomentum = this.isClimbing ? 15 : 10;
-        if (this.momentum.y > maxUpwardMomentum) {
-            this.momentum.y = maxUpwardMomentum;
-        }
-        
-        // Ground collision
+        // Ground collision with proper bounce
         if (this.currentHeight <= this.groundLevel && this.momentum.y < 0) {
-            this.momentum.y = 0;
+            this.momentum.y = Math.abs(this.momentum.y) * 0.1; // Small bounce
             this.currentHeight = this.groundLevel;
             this.isGrounded = true;
+        } else if (this.currentHeight > this.groundLevel + 0.1) {
+            this.isGrounded = false;
         }
         
         // Ceiling collision
         if (this.currentHeight >= this.maxHeight && this.momentum.y > 0) {
-            this.momentum.y = 0;
+            this.momentum.y = -Math.abs(this.momentum.y) * 0.2; // Bounce down
             this.currentHeight = this.maxHeight;
         }
+        
+        // Prevent falling through floor
+        if (this.currentHeight < this.minHeight) {
+            this.currentHeight = this.minHeight;
+            this.momentum.y = Math.max(0, this.momentum.y);
+        }
+        
+        console.log('Physics update:', {
+            height: this.currentHeight.toFixed(2),
+            momentum: this.momentum.toArray().map(v => v.toFixed(2)),
+            isGrounded: this.isGrounded,
+            isClimbing: isActivelyClimbing
+        });
     }
     
     applyActiveForces(deltaTime) {
@@ -597,40 +598,24 @@ export class MovementController {
         if (!referenceSpace) return;
         
         try {
-            // Combine momentum-based movement with traditional movement
-            const totalVelocity = new THREE.Vector3()
-                .addVectors(this.momentum, this.velocity)
-                .multiplyScalar(deltaTime);
-            
-            // Clamp Y velocity to prevent infinite climbing (unless actively climbing)
-            const maxYVelocity = this.isClimbing ? 8 : 5;
-            totalVelocity.y = Math.max(-5 * deltaTime, Math.min(maxYVelocity * deltaTime, totalVelocity.y));
+            // Use only momentum-based movement for Gorilla Tag style
+            const movement = this.momentum.clone().multiplyScalar(deltaTime);
             
             // Calculate target position
-            const currentPos = this.playerPosition.clone();
-            const targetPos = currentPos.clone().add(totalVelocity);
+            const targetPos = this.playerPosition.clone().add(movement);
             
             // Apply collision detection
-            const collisionSafePos = this.checkCollision(currentPos, targetPos);
-            const finalPos = this.resolveCollisions(collisionSafePos);
+            const finalPos = this.resolveCollisions(targetPos);
             
             // Calculate actual movement after collision resolution
-            const actualMovement = new THREE.Vector3().subVectors(finalPos, currentPos);
+            const actualMovement = new THREE.Vector3().subVectors(finalPos, this.playerPosition);
             
             // Update current height and position
             this.currentHeight += actualMovement.y;
             this.currentHeight = Math.max(this.minHeight, Math.min(this.maxHeight, this.currentHeight));
             this.playerPosition.copy(finalPos);
             
-            // If at limits, zero out Y velocity
-            if (this.currentHeight <= this.minHeight || this.currentHeight >= this.maxHeight) {
-                actualMovement.y = 0;
-                this.momentum.y = 0;
-                this.velocity.y = 0;
-                this.targetVelocity.y = 0;
-            }
-            
-            // Get current transform with collision-corrected movement
+            // Apply the transform
             const transform = new XRRigidTransform(
                 {
                     x: actualMovement.x,
@@ -640,36 +625,28 @@ export class MovementController {
                 },
                 {
                     x: 0,
-                    y: Math.sin(this.rotationVelocity * deltaTime * 0.5),
+                    y: 0,
                     z: 0,
-                    w: Math.cos(this.rotationVelocity * deltaTime * 0.5)
+                    w: 1
                 }
             );
             
-            // Apply the transform to create new reference space
             const newReferenceSpace = referenceSpace.getOffsetReferenceSpace(transform);
             this.renderer.xr.setReferenceSpace(newReferenceSpace);
             
-            // Log movement for debugging
-            if (actualMovement.length() > 0.01 || Math.abs(this.rotationVelocity) > 0.1) {
-                console.log('Collision-aware movement applied:', {
-                    momentum: {
-                        x: this.momentum.x.toFixed(2),
-                        y: this.momentum.y.toFixed(2),
-                        z: this.momentum.z.toFixed(2),
-                        magnitude: this.momentum.length().toFixed(2)
-                    },
-                    actualMovement: actualMovement.length().toFixed(2),
-                    currentHeight: this.currentHeight.toFixed(2),
+            // Log significant movement
+            if (actualMovement.length() > 0.01) {
+                console.log('Movement applied:', {
+                    movement: actualMovement.toArray().map(v => v.toFixed(3)),
+                    momentum: this.momentum.toArray().map(v => v.toFixed(2)),
+                    height: this.currentHeight.toFixed(2),
                     isGrounded: this.isGrounded,
-                    isClimbing: this.isClimbing,
-                    climbingHands: Array.from(this.climbingHands),
-                    activeForces: this.activeSwingForces.size
+                    momentumMagnitude: this.momentum.length().toFixed(2)
                 });
             }
             
         } catch (error) {
-            console.error('Error applying collision-aware movement:', error);
+            console.error('Error applying movement:', error);
         }
     }
     

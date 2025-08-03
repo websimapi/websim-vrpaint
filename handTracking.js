@@ -116,30 +116,15 @@ export class HandTracking {
             if (climbableSurface) {
                 this.startWallClimbing(handedness, handCenter, climbableSurface);
             } else {
-                // Check for other grabbable objects
-                const nearestGrabbable = this.findNearestGrabbable(handCenter, interactiveObjects);
-                
-                if (nearestGrabbable) {
-                    this.startGorillaTagGrab(handedness, handCenter, nearestGrabbable);
-                } else {
-                    // Grab empty space for push-off movement
-                    this.startAirGrab(handedness, handCenter);
-                }
+                // Start air/object grab for general movement
+                this.startGorillaTagGrab(handedness, handCenter, { type: 'air', position: handCenter.clone() });
             }
         } else if (!isGrabbing && wasGrabbing) {
-            // End grab - apply momentum from swing/climb
-            if (this.climbSurfaces.has(handedness)) {
-                this.endWallClimbing(handedness);
-            } else {
-                this.endGorillaTagGrab(handedness);
-            }
+            // End grab - apply momentum from movement
+            this.endGorillaTagGrab(handedness);
         } else if (isGrabbing && wasGrabbing) {
-            // Continue grab - update swing/climb forces
-            if (this.climbSurfaces.has(handedness)) {
-                this.updateWallClimbing(handedness, handCenter);
-            } else {
-                this.updateGorillaTagGrab(handedness, handCenter);
-            }
+            // Continue grab - update movement forces
+            this.updateGorillaTagGrab(handedness, handCenter);
         }
         
         this.grabStates.set(handedness, isGrabbing);
@@ -196,36 +181,42 @@ export class HandTracking {
             }
         }));
     }
-    
+
     updateWallClimbing(handedness, currentHandPosition) {
         const grabStartPos = this.grabPositions.get(handedness);
         const surface = this.climbSurfaces.get(handedness);
-        const velocity = this.grabVelocities.get(handedness) || new THREE.Vector3();
         
         if (!grabStartPos || !surface) return;
         
         // Calculate movement delta since grab started
-        const movementDelta = new THREE.Vector3().subVectors(currentHandPosition, grabStartPos);
+        const handMovement = new THREE.Vector3().subVectors(currentHandPosition, grabStartPos);
         
-        // Calculate climb force - enhanced for wall climbing
-        const climbForce = new THREE.Vector3()
-            .copy(movementDelta)
-            .multiplyScalar(-10.0) // Higher force multiplier for climbing
-            .add(velocity.clone().multiplyScalar(3.0)); // More velocity influence
+        // For climbing, apply stronger opposite force, especially for upward movement
+        const climbForce = handMovement.clone().multiplyScalar(-1.0);
         
-        // Add extra upward force when climbing
-        if (movementDelta.y > 0) {
-            climbForce.y *= 1.8; // Extra boost for upward climbing
+        // Boost upward climbing when hand moves down
+        if (handMovement.y < 0) { // Hand moving down
+            climbForce.y *= 2.0; // Double the upward force
         }
+        
+        // Scale all climbing forces
+        climbForce.multiplyScalar(15.0); // Higher multiplier for climbing
         
         this.swingForces.set(handedness, climbForce);
         
+        console.log(`${handedness} wall climbing:`, {
+            handMovement: handMovement.toArray().map(v => v.toFixed(3)),
+            climbForce: climbForce.toArray().map(v => v.toFixed(3)),
+            surface: surface.userData?.type || 'unknown'
+        });
+        
         // Dispatch climb update
-        document.dispatchEvent(new CustomEvent('handClimbUpdate', {
+        document.dispatchEvent(new CustomEvent('gorillaClimbUpdate', {
             detail: { 
                 handedness, 
                 position: currentHandPosition.clone(),
                 force: climbForce.clone(),
+                handMovement: handMovement.clone(),
                 surface: surface,
                 timestamp: Date.now()
             }
@@ -303,31 +294,16 @@ export class HandTracking {
         this.grabObjects.set(handedness, grabbable);
         this.swingForces.set(handedness, new THREE.Vector3());
         
-        if (grabbable.type === 'object') {
-            console.log(`${handedness} hand grabbed object for swinging`);
-            
-            // Dispatch swing start event
-            document.dispatchEvent(new CustomEvent('swingStart', {
-                detail: { 
-                    handedness, 
-                    position: handPosition.clone(),
-                    object: grabbable.object,
-                    timestamp: Date.now()
-                }
-            }));
-        } else if (grabbable.type === 'surface') {
-            console.log(`${handedness} hand grabbed surface for climbing`);
-            this.climbGrabbed.set(handedness, true);
-            
-            // Dispatch climb start event
-            document.dispatchEvent(new CustomEvent('climbStart', {
-                detail: { 
-                    handedness, 
-                    position: handPosition.clone(),
-                    timestamp: Date.now()
-                }
-            }));
-        }
+        console.log(`${handedness} hand started grab at position:`, handPosition.toArray());
+        
+        // Dispatch grab start event
+        document.dispatchEvent(new CustomEvent('gorillaGrabStart', {
+            detail: { 
+                handedness, 
+                position: handPosition.clone(),
+                timestamp: Date.now()
+            }
+        }));
     }
 
     startAirGrab(handedness, handPosition) {
@@ -350,96 +326,69 @@ export class HandTracking {
     updateGorillaTagGrab(handedness, currentHandPosition) {
         const grabStartPos = this.grabPositions.get(handedness);
         const grabbable = this.grabObjects.get(handedness);
-        const velocity = this.grabVelocities.get(handedness) || new THREE.Vector3();
         
         if (!grabStartPos || !grabbable) return;
         
-        // Calculate movement delta since grab started
-        const movementDelta = new THREE.Vector3().subVectors(currentHandPosition, grabStartPos);
+        // Calculate how much the hand has moved since grab started
+        const handMovement = new THREE.Vector3().subVectors(currentHandPosition, grabStartPos);
         
-        if (grabbable.type === 'object') {
-            // Swinging mechanics - calculate swing force based on hand movement
-            const swingForce = new THREE.Vector3()
-                .copy(movementDelta)
-                .multiplyScalar(-8.0) // Swing force multiplier
-                .add(velocity.clone().multiplyScalar(2.0)); // Add velocity component
-            
-            this.swingForces.set(handedness, swingForce);
-            
-            // Dispatch swing update
-            document.dispatchEvent(new CustomEvent('swingUpdate', {
-                detail: { 
-                    handedness, 
-                    force: swingForce.clone(),
-                    position: currentHandPosition.clone(),
-                    timestamp: Date.now()
-                }
-            }));
-            
-        } else if (grabbable.type === 'surface' || grabbable.type === 'air') {
-            // Climbing/push-off mechanics
-            const climbForce = new THREE.Vector3()
-                .copy(movementDelta)
-                .multiplyScalar(-6.0) // Climb force multiplier
-                .add(velocity.clone().multiplyScalar(1.5));
-            
-            this.swingForces.set(handedness, climbForce);
-            
-            // Dispatch climb/push update
-            document.dispatchEvent(new CustomEvent('climbUpdate', {
-                detail: { 
-                    handedness, 
-                    force: climbForce.clone(),
-                    position: currentHandPosition.clone(),
-                    isClimbing: grabbable.type === 'surface',
-                    timestamp: Date.now()
-                }
-            }));
-        }
+        // Apply force in OPPOSITE direction to hand movement (key fix!)
+        // If hand moves down, player should move up. If hand moves right, player moves left.
+        const pullForce = handMovement.clone().multiplyScalar(-1.0);
+        
+        // Scale the force appropriately
+        const forceMultiplier = this.isClimbing(handedness) ? 12.0 : 8.0;
+        pullForce.multiplyScalar(forceMultiplier);
+        
+        this.swingForces.set(handedness, pullForce);
+        
+        console.log(`${handedness} hand movement:`, {
+            handDelta: handMovement.toArray().map(v => v.toFixed(3)),
+            pullForce: pullForce.toArray().map(v => v.toFixed(3)),
+            isClimbing: this.isClimbing(handedness)
+        });
+        
+        // Dispatch movement update
+        document.dispatchEvent(new CustomEvent('gorillaGrabUpdate', {
+            detail: { 
+                handedness, 
+                force: pullForce.clone(),
+                handMovement: handMovement.clone(),
+                position: currentHandPosition.clone(),
+                timestamp: Date.now()
+            }
+        }));
     }
 
     endGorillaTagGrab(handedness) {
         const grabbable = this.grabObjects.get(handedness);
-        const swingForce = this.swingForces.get(handedness);
+        const pullForce = this.swingForces.get(handedness);
         const velocity = this.grabVelocities.get(handedness) || new THREE.Vector3();
         
-        if (grabbable && swingForce) {
-            // Apply momentum based on grab type
-            let momentum = swingForce.clone();
+        if (grabbable && pullForce) {
+            // Apply final momentum based on the pull force and hand velocity
+            let momentum = pullForce.clone().multiplyScalar(0.3); // Reduce for final release
+            momentum.add(velocity.clone().multiplyScalar(-2.0)); // Opposite of hand velocity
             
-            if (grabbable.type === 'object') {
-                // Swing release - add velocity boost
-                momentum.add(velocity.clone().multiplyScalar(3.0));
-                console.log(`${handedness} hand released swing with momentum:`, momentum);
-                
-                document.dispatchEvent(new CustomEvent('swingRelease', {
-                    detail: { 
-                        handedness, 
-                        momentum: momentum.clone(),
-                        timestamp: Date.now()
-                    }
-                }));
-            } else {
-                // Climb/push release
-                momentum.add(velocity.clone().multiplyScalar(2.0));
-                console.log(`${handedness} hand released climb/push with momentum:`, momentum);
-                
-                document.dispatchEvent(new CustomEvent('climbRelease', {
-                    detail: { 
-                        handedness, 
-                        momentum: momentum.clone(),
-                        isClimbing: grabbable.type === 'surface',
-                        timestamp: Date.now()
-                    }
-                }));
-            }
+            console.log(`${handedness} hand released with momentum:`, momentum.toArray().map(v => v.toFixed(3)));
+            
+            document.dispatchEvent(new CustomEvent('gorillaGrabRelease', {
+                detail: { 
+                    handedness, 
+                    momentum: momentum.clone(),
+                    isClimbing: this.isClimbing(handedness),
+                    timestamp: Date.now()
+                }
+            }));
         }
         
         // Clean up grab state
         this.grabPositions.delete(handedness);
         this.grabObjects.delete(handedness);
         this.swingForces.delete(handedness);
-        this.climbGrabbed.delete(handedness);
+        if (this.climbSurfaces.has(handedness)) {
+            this.endWallClimbing(handedness);
+        }
     }
 
     updateHandVelocities() {

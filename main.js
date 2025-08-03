@@ -47,6 +47,11 @@ class VRDemo {
         this.movementController.setScene(this.sceneManager.getScene());
         this.handTracking.setMovementController(this.movementController);
         
+        // Force update collision objects after everything is set up
+        setTimeout(() => {
+            this.movementController.updateCollisionObjects();
+        }, 100);
+        
         this.sceneManager.getRenderer().setAnimationLoop((time, frame) => this.render(time, frame));
     }
 
