@@ -13,10 +13,19 @@ export class MovementController {
         this.rotationVelocity = 0;
         this.targetRotationVelocity = 0;
         
-        // Hand movement state
-        this.handMovementActive = false;
-        this.handMovementStartPosition = new THREE.Vector3();
-        this.handMovementReference = new THREE.Vector3();
+        // Hand movement state - now supports both hands
+        this.handMovementActive = {
+            left: false,
+            right: false
+        };
+        this.handMovementStartPosition = {
+            left: new THREE.Vector3(),
+            right: new THREE.Vector3()
+        };
+        this.handMovementReference = {
+            left: new THREE.Vector3(),
+            right: new THREE.Vector3()
+        };
         
         // Controller movement state
         this.controllerMovement = {
@@ -74,45 +83,62 @@ export class MovementController {
     }
     
     startHandMovement(handedness, position) {
-        if (handedness === 'left' && !this.handMovementActive) {
-            this.handMovementActive = true;
-            this.handMovementStartPosition.copy(position);
-            this.handMovementReference.copy(position);
-            console.log('Hand movement started with left hand');
+        if (!this.handMovementActive[handedness]) {
+            this.handMovementActive[handedness] = true;
+            this.handMovementStartPosition[handedness].copy(position);
+            this.handMovementReference[handedness].copy(position);
+            console.log(`Hand movement started with ${handedness} hand`);
         }
     }
     
     endHandMovement(handedness) {
-        if (handedness === 'left' && this.handMovementActive) {
-            this.handMovementActive = false;
-            this.targetVelocity.set(0, 0, 0);
-            console.log('Hand movement ended');
+        if (this.handMovementActive[handedness]) {
+            this.handMovementActive[handedness] = false;
+            // Only reset velocity if no hands are active
+            if (!this.handMovementActive.left && !this.handMovementActive.right) {
+                this.targetVelocity.set(0, 0, 0);
+            }
+            console.log(`${handedness} hand movement ended`);
         }
     }
     
-    updateHandMovement(leftHandPosition) {
-        if (!this.handMovementActive || !leftHandPosition) return;
+    updateHandMovement(handedness, handPosition) {
+        if (!this.handMovementActive[handedness] || !handPosition) return;
         
         // Calculate movement delta from reference position
-        const delta = new THREE.Vector3().subVectors(leftHandPosition, this.handMovementReference);
+        const delta = new THREE.Vector3().subVectors(handPosition, this.handMovementReference[handedness]);
         
-        // Apply movement based on hand displacement
-        const sensitivity = 2.0;
-        this.targetVelocity.set(
+        // Apply movement based on hand displacement with higher sensitivity and fixed inversion
+        const sensitivity = 5.0; // Increased from 2.0
+        const handVelocity = new THREE.Vector3(
             delta.x * sensitivity * this.moveSpeed,
             delta.y * sensitivity * this.moveSpeed,
-            delta.z * sensitivity * this.moveSpeed  // Fixed: removed negation to fix inversion
+            delta.z * sensitivity * this.moveSpeed // Removed negative sign to fix inversion
         );
         
+        // Add this hand's contribution to target velocity
+        this.targetVelocity.add(handVelocity);
+        
         // Update reference position for smooth continuous movement
-        this.handMovementReference.lerp(leftHandPosition, 0.1);
+        this.handMovementReference[handedness].lerp(handPosition, 0.1);
     }
     
     update(deltaTime, handTracker) {
-        // Update hand movement if active
-        if (this.handMovementActive) {
+        // Reset target velocity for hand movement
+        const anyHandActive = this.handMovementActive.left || this.handMovementActive.right;
+        if (anyHandActive) {
+            this.targetVelocity.set(0, 0, 0); // Reset before accumulating hand movements
+        }
+        
+        // Update hand movement for both hands if active
+        if (this.handMovementActive.left) {
             const leftHandPosition = handTracker.getLastPinchPosition('left');
-            this.updateHandMovement(leftHandPosition);
+            this.updateHandMovement('left', leftHandPosition);
+        }
+        
+        if (this.handMovementActive.right) {
+            const rightHandPosition = handTracker.getLastPinchPosition('right');
+            this.updateHandMovement('right', rightHandPosition);
         }
         
         // Check if no controller input is active
@@ -124,7 +150,7 @@ export class MovementController {
         );
         
         // Reset target velocities if no input
-        if (leftMagnitude < 0.1 && !this.handMovementActive) {
+        if (leftMagnitude < 0.1 && !anyHandActive) {
             this.targetVelocity.x = 0;
             this.targetVelocity.z = 0;
         }
@@ -141,10 +167,8 @@ export class MovementController {
             this.smoothFactor
         );
         
-        // Apply movement only if there's significant velocity (reduce flickering)
-        const minMovementThreshold = 0.05;
-        const minRotationThreshold = 0.02;
-        if (this.velocity.length() > minMovementThreshold || Math.abs(this.rotationVelocity) > minRotationThreshold) {
+        // Apply movement if there's significant velocity
+        if (this.velocity.length() > 0.01 || Math.abs(this.rotationVelocity) > 0.01) {
             this.applyMovement(deltaTime);
         }
     }
@@ -157,28 +181,19 @@ export class MovementController {
         if (!referenceSpace) return;
         
         try {
-            // Calculate movement with better smoothing to reduce flickering
-            const smoothedVelocity = new THREE.Vector3().copy(this.velocity).multiplyScalar(deltaTime);
-            const smoothedRotation = this.rotationVelocity * deltaTime * 0.5;
-            
-            // Only apply movement if it's significant enough to prevent micro-flickering
-            if (smoothedVelocity.length() < 0.001 && Math.abs(smoothedRotation) < 0.001) {
-                return;
-            }
-            
             // Get current transform
             const transform = new XRRigidTransform(
                 {
-                    x: smoothedVelocity.x,
-                    y: smoothedVelocity.y,
-                    z: smoothedVelocity.z,
+                    x: this.velocity.x * deltaTime,
+                    y: this.velocity.y * deltaTime,
+                    z: this.velocity.z * deltaTime,
                     w: 1
                 },
                 {
                     x: 0,
-                    y: Math.sin(smoothedRotation),
+                    y: Math.sin(this.rotationVelocity * deltaTime * 0.5),
                     z: 0,
-                    w: Math.cos(smoothedRotation)
+                    w: Math.cos(this.rotationVelocity * deltaTime * 0.5)
                 }
             );
             
@@ -186,8 +201,8 @@ export class MovementController {
             const newReferenceSpace = referenceSpace.getOffsetReferenceSpace(transform);
             this.renderer.xr.setReferenceSpace(newReferenceSpace);
             
-            // Log movement for debugging (less frequently to reduce console spam)
-            if ((this.velocity.length() > 0.1 || Math.abs(this.rotationVelocity) > 0.1) && Math.random() < 0.1) {
+            // Log movement for debugging
+            if (this.velocity.length() > 0.1 || Math.abs(this.rotationVelocity) > 0.1) {
                 console.log('Movement applied:', {
                     velocity: {
                         x: this.velocity.x.toFixed(2),
@@ -210,7 +225,8 @@ export class MovementController {
         this.targetVelocity.set(0, 0, 0);
         this.rotationVelocity = 0;
         this.targetRotationVelocity = 0;
-        this.handMovementActive = false;
+        this.handMovementActive.left = false;
+        this.handMovementActive.right = false;
         this.controllerMovement.left = { x: 0, y: 0 };
         this.controllerMovement.right = { x: 0, y: 0 };
     }
