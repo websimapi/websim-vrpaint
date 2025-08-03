@@ -16,7 +16,7 @@ export class MultiplayerManager {
         
         // Hand tracking for multiplayer
         this.handUpdateInterval = 16; // Increased frequency to 16ms (~60fps)
-        this.lastHandBroadcast = 0;
+        this.lastHandBroadcast = new Map(); // Per-hand broadcast tracking instead of global
         
         // Initialize modules
         this.avatarManager = new AvatarManager(scene);
@@ -212,7 +212,8 @@ export class MultiplayerManager {
         if (!this.room) return;
         
         const now = Date.now();
-        if (now - this.lastHandBroadcast < this.handUpdateInterval) return;
+        const lastBroadcast = this.lastHandBroadcast.get(handData.handedness) || 0;
+        if (now - lastBroadcast < this.handUpdateInterval) return;
         
         console.log(`[MULTIPLAYER] Broadcasting ${handData.handedness} hand data with ${handData.validJointCount} joints to ${Object.keys(this.room.peers).length - 1} other clients`);
         
@@ -226,6 +227,6 @@ export class MultiplayerManager {
             username: this.room.peers[this.room.clientId]?.username || 'Unknown'
         });
         
-        this.lastHandBroadcast = now;
+        this.lastHandBroadcast.set(handData.handedness, now);
     }
 }

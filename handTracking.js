@@ -10,7 +10,7 @@ export class HandTracking {
         
         // Hand tracking data for multiplayer - increased frequency
         this.handJointData = new Map(); // Store joint positions for each hand
-        this.lastHandUpdates = new Map(); // Track updates per-hand
+        this.lastHandUpdate = new Map(); // Per-hand update tracking instead of global
         this.handUpdateInterval = 16; // Update every 16ms (~60fps, was 30ms)
     }
 
@@ -64,7 +64,7 @@ export class HandTracking {
     
     collectHandTrackingData(hand, handedness, frame, xr) {
         const now = Date.now();
-        const lastUpdate = this.lastHandUpdates.get(handedness) || 0;
+        const lastUpdate = this.lastHandUpdate.get(handedness) || 0;
         if (now - lastUpdate < this.handUpdateInterval) return;
         
         const refSpace = xr.getReferenceSpace();
@@ -121,7 +121,7 @@ export class HandTracking {
                 }
             }));
             
-            this.lastHandUpdates.set(handedness, now);
+            this.lastHandUpdate.set(handedness, now);
         } else {
             console.log(`[HAND TRACKING] Insufficient joints for ${handedness}: ${validJointCount}/2 minimum`);
         }
