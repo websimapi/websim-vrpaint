@@ -68,11 +68,13 @@ class VRDemo {
         
         // Add session event listeners
         this.sceneManager.getRenderer().xr.addEventListener('sessionstart', () => {
+            document.body.classList.add('vr-active');
             this.debugPanel.updateSessionStatus('VR Session Active');
             console.log('VR Session Started');
         });
         
         this.sceneManager.getRenderer().xr.addEventListener('sessionend', () => {
+            document.body.classList.remove('vr-active');
             this.debugPanel.updateSessionStatus('VR Session Ended');
             console.log('VR Session Ended');
         });

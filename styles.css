@@ -7,6 +7,13 @@ body {
     overflow: hidden;
 }
 
+/* Hide UI elements in VR mode */
+body.vr-active #info,
+body.vr-active #debug-panel,
+body.vr-active #controls-info {
+    display: none !important;
+}
+
 #info {
     position: absolute;
     top: 20px;
