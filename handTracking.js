@@ -171,16 +171,17 @@ export class HandTracking {
             
             console.log(`${handedness} hand pinch ended after ${pinchDuration}ms`);
             
-            // Only trigger release if pinch was held for minimum duration
-            if (pinchDuration >= this.minPinchDuration) {
-                document.dispatchEvent(new CustomEvent('handPinchEnd', {
-                    detail: { 
-                        handedness,
-                        duration: pinchDuration,
-                        timestamp: currentTime
-                    }
-                }));
-            }
+            const pinchPosition = this.lastPinchPositions.get(handedness) || new THREE.Vector3();
+
+            // Always dispatch pinch end, and include duration for tap detection
+            document.dispatchEvent(new CustomEvent('handPinchEnd', {
+                detail: { 
+                    handedness,
+                    position: pinchPosition.clone(),
+                    duration: pinchDuration,
+                    timestamp: currentTime
+                }
+            }));
             
             this.pinchStartTime.delete(handedness);
             

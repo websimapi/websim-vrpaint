@@ -39,7 +39,11 @@ export class InteractiveObjects {
         const paletteMaterial = new THREE.MeshBasicMaterial({ color: 0xf0f0f0 });
         const palette = new THREE.Mesh(paletteGeometry, paletteMaterial);
         palette.position.set(0.2, 1.0, -0.3); // Moved closer to player
-        palette.userData = { type: 'palette', grabbable: true };
+        palette.userData = { 
+            type: 'palette', 
+            grabbable: true,
+            size: new THREE.Vector3(0.3, 0.02, 0.2) // Store size for edge grabbing
+        };
         
         // Add color swatches
         const colors = [
@@ -137,11 +141,17 @@ export class InteractiveObjects {
         });
         
         document.addEventListener('handPinch', (event) => {
+            // A tap is a pinch that starts and ends quickly. We can detect tap on pinch end.
+            this.checkForColorTapOnPinchEnd(event.detail.handedness, event.detail.position);
+            
+            // For grabbing, we still listen on pinch start
             this.onGrab(event.detail.handedness, 'hand', event.detail);
         });
         
         document.addEventListener('handPinchEnd', (event) => {
             this.onRelease(event.detail.handedness, 'hand');
+            // Check for tap on release
+            this.checkForColorTapOnPinchEnd(event.detail.handedness, event.detail.position, event.detail.duration);
         });
 
         // Listen for quick tap events for color selection
@@ -167,16 +177,18 @@ export class InteractiveObjects {
     }
 
     onGrab(handedness, inputType, detail) {
+        // If hand is already grabbing something, do not initiate another grab.
+        if (this.grabbedObjects.has(handedness)) return;
+
         const grabPosition = inputType === 'hand' ? detail.position : this.getControllerPosition(handedness);
         if (!grabPosition) return;
         
-        // Find closest grabbable object
         let closestObject = null;
         let closestDistance = Infinity;
         
         this.objects.forEach(obj => {
             if (obj.userData.grabbable) {
-                const distance = grabPosition.distanceTo(obj.position);
+                const distance = this.distanceToGrabbable(grabPosition, obj);
                 if (distance < 0.2 && distance < closestDistance) {
                     closestObject = obj;
                     closestDistance = distance;
@@ -188,6 +200,10 @@ export class InteractiveObjects {
             this.grabbedObjects.set(handedness, closestObject);
             console.log(`${handedness} grabbed ${closestObject.userData.type}`);
             
+            // Store the offset from the object's center to the grab point
+            const offset = closestObject.position.clone().sub(grabPosition);
+            closestObject.userData.grabOffset = offset;
+            
             // Remove color swatch interaction from grab - palette is just for moving now
             // Color selection will be handled by tap detection
         }
@@ -198,6 +214,11 @@ export class InteractiveObjects {
         if (grabbedObject) {
             console.log(`${handedness} released ${grabbedObject.userData.type}`);
             
+            // Clear grab offset
+            if (grabbedObject.userData.grabOffset) {
+                delete grabbedObject.userData.grabOffset;
+            }
+            
             this.grabbedObjects.delete(handedness);
             
             // Stop drawing if releasing brush
@@ -205,6 +226,28 @@ export class InteractiveObjects {
                 this.stopDrawing();
             }
         }
+    }
+
+    checkForColorTapOnPinchEnd(handedness, position, duration) {
+        // Only trigger for quick taps (short duration pinch)
+        // Duration is passed from handPinchEnd event. If undefined, it's not a valid tap check.
+        const tapDurationThreshold = 200; // E.g., less than 200ms is a tap
+        if (duration === undefined || duration > tapDurationThreshold) {
+            return;
+        }
+
+        // Only check for color taps if hand is not currently grabbing an object
+        if (this.grabbedObjects.has(handedness)) return;
+
+        // Check if position is near the palette
+        this.objects.forEach(obj => {
+            if (obj.userData.type === 'palette') {
+                const distance = position.distanceTo(obj.position);
+                if (distance < 0.3) {
+                    this.checkColorSwatchTap(position, obj);
+                }
+            }
+        });
     }
 
     checkForColorTap(handedness, position) {
@@ -229,7 +272,7 @@ export class InteractiveObjects {
                 const worldPos = new THREE.Vector3();
                 swatch.getWorldPosition(worldPos);
                 
-                if (position.distanceTo(worldPos) < 0.04) { // Slightly smaller distance for more precise tapping
+                if (position.distanceTo(worldPos) < 0.03) { // Use a smaller threshold for tapping
                     this.selectColor(swatch.userData.color);
                 }
             }
@@ -273,7 +316,12 @@ export class InteractiveObjects {
         this.grabbedObjects.forEach((object, handedness) => {
             const newPosition = this.getHandPosition(handedness);
             if (newPosition) {
-                object.position.copy(newPosition);
+                // Apply grab offset
+                if (object.userData.grabOffset) {
+                    object.position.copy(newPosition.clone().add(object.userData.grabOffset));
+                } else {
+                    object.position.copy(newPosition);
+                }
                 
                 // Handle drawing with paintbrush
                 if (object.userData.type === 'paintbrush' && object.userData.hasPaint) {
@@ -293,6 +341,16 @@ export class InteractiveObjects {
         
         // Fallback to controller position
         return this.getControllerPosition(handedness);
+    }
+
+    distanceToGrabbable(point, object) {
+        if (object.userData.type === 'palette' && object.userData.size) {
+            const halfSize = object.userData.size.clone().multiplyScalar(0.5);
+            const box = new THREE.Box3().setFromCenterAndSize(object.position, object.userData.size);
+            return box.distanceToPoint(point);
+        }
+        // Default to center distance for other objects
+        return point.distanceTo(object.position);
     }
 
     updateDrawing(brushPosition, color) {
@@ -379,15 +437,9 @@ export class InteractiveObjects {
     }
 
     onPinchInteraction(position, handedness) {
-        // Check for palette color selection during pinch
-        this.objects.forEach(obj => {
-            if (obj.userData.type === 'palette') {
-                const distance = position.distanceTo(obj.position);
-                if (distance < 0.3) {
-                    this.checkColorSwatchTap(position, obj);
-                }
-            }
-        });
+        // This function is called on continuous pinch.
+        // We only want to select color on tap, which is handled on pinch end.
+        // So, we don't need to do anything here for color selection.
     }
 
     onSelectStart(controllerId) {
