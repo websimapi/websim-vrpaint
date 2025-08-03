@@ -10,20 +10,20 @@ export class InteractiveObjects {
     }
 
     createOptimizedGridTerrain() {
-        // Create minimal grid with solid materials only
-        const gridSize = 20; // Much smaller for performance
-        const divisions = 10; // Fewer divisions
+        // Completely remove grid terrain to eliminate potential artifact source
+        console.log('Scene simplified - no terrain objects to prevent artifacts');
         
-        // Create solid wireframe grid - no transparency
-        const gridHelper = new THREE.GridHelper(gridSize, divisions, 0x666666, 0x333333);
-        gridHelper.position.y = -0.1; // Slightly below zero to prevent z-fighting
-        gridHelper.material.transparent = false;
-        gridHelper.material.opacity = 1.0;
-        gridHelper.material.depthTest = true;
-        gridHelper.material.depthWrite = true;
-        this.scene.add(gridHelper);
-        
-        console.log('Ultra-simplified grid terrain created with no transparency');
+        // Add a simple reference plane far below if needed for spatial reference
+        const planeGeometry = new THREE.PlaneGeometry(50, 50);
+        const planeMaterial = new THREE.MeshBasicMaterial({ 
+            color: 0x333333,
+            side: THREE.DoubleSide,
+            transparent: false
+        });
+        const plane = new THREE.Mesh(planeGeometry, planeMaterial);
+        plane.rotation.x = -Math.PI / 2;
+        plane.position.y = -5; // Far below user
+        this.scene.add(plane);
     }
 
     update(time) {

@@ -102,9 +102,6 @@ class VRDemo {
         const deltaTime = this.lastFrameTime > 0 ? (time - this.lastFrameTime) / 1000 : 0;
         this.lastFrameTime = time;
 
-        // Force clear before rendering to prevent artifacts
-        this.sceneManager.getRenderer().clear();
-
         if (frame) {
             // Update debug panel
             this.debugPanel.update(frame, this.sceneManager.getRenderer().xr);

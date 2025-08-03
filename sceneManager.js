@@ -14,47 +14,42 @@ export class SceneManager {
     setupScene() {
         this.scene = new THREE.Scene();
         
-        // Use solid black background to prevent any blending artifacts
-        this.scene.background = new THREE.Color(0x000000);
+        // Simplest possible background - just solid black
+        this.scene.background = new THREE.Color(0x202020);
 
         this.camera = new THREE.PerspectiveCamera(
             70, 
             window.innerWidth / window.innerHeight, 
-            0.01, // Very close near plane for VR precision
-            1000
+            0.1, // Standard near plane
+            100 // Reduced far plane
         );
 
+        // Minimal renderer settings to prevent artifacts
         this.renderer = new THREE.WebGLRenderer({ 
-            antialias: false, // Disable antialiasing to prevent VR artifacts
+            antialias: true, // Re-enable for cleaner rendering
             alpha: false,
-            logarithmicDepthBuffer: true, // Enable for better depth precision in VR
             powerPreference: "high-performance"
         });
-        this.renderer.setPixelRatio(1); // Force 1:1 pixel ratio to prevent scaling artifacts
+        this.renderer.setPixelRatio(window.devicePixelRatio);
         this.renderer.setSize(window.innerWidth, window.innerHeight);
         this.renderer.xr.enabled = true;
         
-        // VR-optimized renderer settings
+        // Minimal renderer settings
         this.renderer.shadowMap.enabled = false;
-        this.renderer.outputEncoding = THREE.sRGBEncoding;
         this.renderer.autoClear = true;
-        this.renderer.sortObjects = false; // Disable sorting to prevent artifacts
-        
-        // Force clear color to prevent any background artifacts
-        this.renderer.setClearColor(0x000000, 1.0);
         
         document.body.appendChild(this.renderer.domElement);
     }
 
     setupLighting() {
-        // Single bright ambient light - no directional lights to prevent shadow artifacts
-        const ambientLight = new THREE.AmbientLight(0x404040, 2.0);
+        // Single ambient light only
+        const ambientLight = new THREE.AmbientLight(0xffffff, 1.0);
         this.scene.add(ambientLight);
     }
 
     setupEnvironment() {
-        // Solid black background - no fog or other effects
-        this.scene.background = new THREE.Color(0x000000);
+        // Just set background color - no other environment
+        this.scene.background = new THREE.Color(0x202020);
     }
 
     setupControllers(onControllerEvent) {
@@ -72,26 +67,25 @@ export class SceneManager {
             this.setupControllerEvents(controller, i, onControllerEvent);
             this.scene.add(controller);
 
-            // Simplified solid ray - no transparency to prevent artifacts
-            const geometry = new THREE.BufferGeometry().setFromPoints([
-                new THREE.Vector3(0, 0, 0),
-                new THREE.Vector3(0, 0, -1)
-            ]);
-            const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({
-                color: 0x00ff00,
-                transparent: false, // Remove transparency
-                opacity: 1.0,
-                depthTest: true,
-                depthWrite: true
-            }));
-            line.scale.z = 3; // Shorter ray
-            line.renderOrder = -1; // Render before other objects
-            controller.add(line);
+            // Temporarily remove controller rays to eliminate potential artifact source
+            // const geometry = new THREE.BufferGeometry().setFromPoints([
+            //     new THREE.Vector3(0, 0, 0),
+            //     new THREE.Vector3(0, 0, -1)
+            // ]);
+            // const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({
+            //     color: 0x00ff00,
+            //     transparent: false,
+            //     opacity: 1.0,
+            //     depthTest: true,
+            //     depthWrite: true
+            // }));
+            // line.scale.z = 3;
+            // controller.add(line);
 
             this.controllers.push({
                 grip: controllerGrip,
                 controller: controller,
-                line: line,
+                line: null, // No line for now
                 id: i
             });
 
