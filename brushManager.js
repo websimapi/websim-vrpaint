@@ -31,7 +31,7 @@ export class BrushManager {
         brushGroup.add(bristles);
         
         // Rotate the brush to be held more naturally like a pencil
-        brushGroup.rotation.x = Math.PI / 2.5;
+        brushGroup.rotation.x = Math.PI / 2.5 + Math.PI;
         
         brushGroup.position.set(-0.2, 1.0, -0.3); // Moved closer to player
         brushGroup.userData = { 
