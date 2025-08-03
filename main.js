@@ -49,10 +49,11 @@ class VRDemo {
     handleControllerEvent(eventType, index, event) {
         switch (eventType) {
             case 'selectstart':
-                this.interactiveObjects.onSelectStart(index);
+                // Only log since no interactive objects
+                console.log(`Controller ${index} select start - no objects to interact with`);
                 break;
             case 'selectend':
-                this.interactiveObjects.onSelectEnd(index);
+                console.log(`Controller ${index} select end`);
                 break;
             case 'squeezestart':
             case 'squeezeend':
@@ -102,58 +103,13 @@ class VRDemo {
         this.lastFrameTime = time;
 
         if (frame) {
-            // More verbose session debugging
-            const session = this.sceneManager.getRenderer().xr.getSession();
-            if (session) {
-                // Add periodic detailed session logging
-                if (time % 5000 < 16) { // Every ~5 seconds
-                    console.log(`[${Date.now()}] COMPREHENSIVE SESSION DEBUG:`, {
-                        sessionId: session.sessionId,
-                        visibilityState: session.visibilityState,
-                        frameRate: session.frameRate,
-                        renderState: session.renderState,
-                        inputSourceCount: session.inputSources.length,
-                        detailedInputSources: Array.from(session.inputSources).map((source, i) => {
-                            const gamepadDebug = source.gamepad ? {
-                                id: source.gamepad.id,
-                                connected: source.gamepad.connected,
-                                mapping: source.gamepad.mapping,
-                                timestamp: source.gamepad.timestamp,
-                                buttonStates: source.gamepad.buttons.map((btn, btnIndex) => ({
-                                    index: btnIndex,
-                                    pressed: btn.pressed,
-                                    touched: btn.touched,
-                                    value: btn.value,
-                                    type: typeof btn,
-                                    constructor: btn.constructor.name
-                                })),
-                                axes: source.gamepad.axes
-                            } : null;
-                            
-                            return {
-                                index: i,
-                                handedness: source.handedness,
-                                targetRayMode: source.targetRayMode,
-                                hasGamepad: !!source.gamepad,
-                                hasHand: !!source.hand,
-                                profiles: source.profiles,
-                                gamepadDebug
-                            };
-                        })
-                    });
-                }
-            }
-            
             // Update debug panel
             this.debugPanel.update(frame, this.sceneManager.getRenderer().xr);
             
             // Update controller manager
             this.controllerManager.update(frame, this.sceneManager.getRenderer().xr);
             
-            // Update interactive objects
-            this.interactiveObjects.update(time);
-            
-            // Update hand tracking
+            // Update hand tracking (for movement only)
             this.handTracking.update(frame, this.sceneManager.getRenderer().xr, this.interactiveObjects);
             
             // Update movement controller

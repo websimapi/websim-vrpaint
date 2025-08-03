@@ -14,11 +14,11 @@ export class SceneManager {
     setupScene() {
         this.scene = new THREE.Scene();
         
-        // Enhanced sky gradient
-        this.scene.background = new THREE.Color(0x87ceeb);
+        // Simplified background
+        this.scene.background = new THREE.Color(0x202020);
         
         // Add fog for depth perception
-        this.scene.fog = new THREE.Fog(0x87ceeb, 10, 200);
+        this.scene.fog = new THREE.Fog(0x202020, 20, 100);
 
         this.camera = new THREE.PerspectiveCamera(
             70, 
@@ -44,36 +44,32 @@ export class SceneManager {
     }
 
     setupLighting() {
-        // Enhanced ambient light
-        const ambientLight = new THREE.AmbientLight(0x87ceeb, 0.6);
+        // Simplified ambient light
+        const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
         this.scene.add(ambientLight);
 
-        // Enhanced directional light (sun)
-        const directionalLight = new THREE.DirectionalLight(0xffffff, 1.2);
-        directionalLight.position.set(50, 50, 25);
+        // Single directional light
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        directionalLight.position.set(10, 20, 10);
         directionalLight.castShadow = true;
         
         // Optimized shadow settings
-        directionalLight.shadow.mapSize.width = 2048;
-        directionalLight.shadow.mapSize.height = 2048;
+        directionalLight.shadow.mapSize.width = 1024;
+        directionalLight.shadow.mapSize.height = 1024;
         directionalLight.shadow.camera.near = 0.1;
-        directionalLight.shadow.camera.far = 200;
-        directionalLight.shadow.camera.left = -50;
-        directionalLight.shadow.camera.right = 50;
-        directionalLight.shadow.camera.top = 50;
-        directionalLight.shadow.camera.bottom = -50;
-        directionalLight.shadow.bias = -0.0001;
+        directionalLight.shadow.camera.far = 50;
+        directionalLight.shadow.camera.left = -25;
+        directionalLight.shadow.camera.right = 25;
+        directionalLight.shadow.camera.top = 25;
+        directionalLight.shadow.camera.bottom = -25;
         
         this.scene.add(directionalLight);
-
-        // Add hemisphere light for natural outdoor lighting
-        const hemisphereLight = new THREE.HemisphereLight(0x87ceeb, 0x8b4513, 0.4);
-        this.scene.add(hemisphereLight);
     }
 
     setupEnvironment() {
-        // Environment is now handled by the terrain in InteractiveObjects
-        // Remove the simple floor and grid helper as terrain replaces them
+        // Simplified background
+        this.scene.background = new THREE.Color(0x202020);
+        this.scene.fog = new THREE.Fog(0x202020, 20, 100);
     }
 
     setupControllers(onControllerEvent) {
