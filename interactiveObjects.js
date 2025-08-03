@@ -10,112 +10,213 @@ export class InteractiveObjects {
         this.raycaster = new THREE.Raycaster();
         this.grabDistance = 0.5; // Maximum distance for hand grabs
         
-        this.createInteractiveObjects();
+        // Terrain properties
+        this.terrainSize = 100;
+        this.terrainResolution = 128;
+        this.terrain = null;
+        
+        this.createOptimizedTerrain();
         this.setupEventListeners();
     }
 
-    createInteractiveObjects() {
-        // Create interactive cubes
-        const colors = [0xff6b6b, 0x4ecdc4, 0x45b7d1, 0xf9ca24, 0xf0932b, 0xeb4d4b];
+    createOptimizedTerrain() {
+        // Create heightmap-based terrain
+        const geometry = new THREE.PlaneGeometry(
+            this.terrainSize, 
+            this.terrainSize, 
+            this.terrainResolution - 1, 
+            this.terrainResolution - 1
+        );
         
-        for (let i = 0; i < 6; i++) {
-            const geometry = new THREE.BoxGeometry(0.3, 0.3, 0.3);
-            const material = new THREE.MeshStandardMaterial({ 
-                color: colors[i],
-                roughness: 0.3,
-                metalness: 0.1
-            });
-            const cube = new THREE.Mesh(geometry, material);
+        // Generate height data
+        const vertices = geometry.attributes.position.array;
+        const heights = [];
+        
+        for (let i = 0; i < vertices.length; i += 3) {
+            const x = vertices[i];
+            const z = vertices[i + 2];
             
-            // Position cubes in a circle
-            const angle = (i / 6) * Math.PI * 2;
-            cube.position.x = Math.cos(angle) * 2;
-            cube.position.y = 1.5;
-            cube.position.z = Math.sin(angle) * 2;
+            // Multi-octave noise for natural terrain
+            let height = 0;
+            height += this.noise(x * 0.01, z * 0.01) * 8;
+            height += this.noise(x * 0.02, z * 0.02) * 4;
+            height += this.noise(x * 0.05, z * 0.05) * 2;
+            height += this.noise(x * 0.1, z * 0.1) * 1;
             
-            cube.castShadow = true;
-            cube.receiveShadow = true;
-            cube.userData = { 
-                originalColor: colors[i],
-                originalPosition: cube.position.clone(),
-                isInteractive: true,
-                swingable: true, // Can be used for swinging
-                id: i
-            };
-            
-            this.scene.add(cube);
-            this.objects.push(cube);
-        }
-
-        // Create floating spheres (now swingable)
-        for (let i = 0; i < 4; i++) {
-            const geometry = new THREE.SphereGeometry(0.15, 16, 16);
-            const material = new THREE.MeshStandardMaterial({ 
-                color: 0xffffff,
-                transparent: true,
-                opacity: 0.8,
-                emissive: 0x222222
-            });
-            const sphere = new THREE.Mesh(geometry, material);
-            
-            sphere.position.x = (Math.random() - 0.5) * 4;
-            sphere.position.y = 3 + Math.random() * 2; // Higher for swinging
-            sphere.position.z = (Math.random() - 0.5) * 4;
-            
-            sphere.userData = {
-                originalPosition: sphere.position.clone(),
-                isInteractive: true,
-                swingable: true, // Can be grabbed for swinging
-                floating: true,
-                floatSpeed: 0.5 + Math.random() * 0.5,
-                id: `sphere_${i}`
-            };
-            
-            this.scene.add(sphere);
-            this.objects.push(sphere);
+            vertices[i + 1] = height;
+            heights.push(height);
         }
         
-        // Add rope/vine objects for enhanced swinging
-        this.createSwingRopes();
+        // Update normals for proper lighting
+        geometry.computeVertexNormals();
+        
+        // Create terrain material with multiple textures
+        const textureLoader = new THREE.TextureLoader();
+        
+        // Create procedural textures
+        const grassTexture = this.createProceduralTexture('#4a7c59', '#6b8e23');
+        const rockTexture = this.createProceduralTexture('#696969', '#2f2f2f');
+        const snowTexture = this.createProceduralTexture('#f8f8ff', '#e6e6fa');
+        
+        grassTexture.wrapS = grassTexture.wrapT = THREE.RepeatWrapping;
+        rockTexture.wrapS = rockTexture.wrapT = THREE.RepeatWrapping;
+        snowTexture.wrapS = snowTexture.wrapT = THREE.RepeatWrapping;
+        
+        grassTexture.repeat.set(32, 32);
+        rockTexture.repeat.set(16, 16);
+        snowTexture.repeat.set(8, 8);
+        
+        const material = new THREE.MeshStandardMaterial({
+            map: grassTexture,
+            roughness: 0.8,
+            metalness: 0.1
+        });
+        
+        this.terrain = new THREE.Mesh(geometry, material);
+        this.terrain.rotation.x = -Math.PI / 2;
+        this.terrain.receiveShadow = true;
+        this.terrain.userData = { isInteractive: false, isTerrain: true };
+        
+        this.scene.add(this.terrain);
+        
+        // Add some interactive elements on the terrain
+        this.createTerrainFeatures();
     }
     
-    createSwingRopes() {
-        // Create rope/vine objects specifically for swinging
-        for (let i = 0; i < 3; i++) {
-            const ropeGeometry = new THREE.CylinderGeometry(0.02, 0.02, 3);
-            const ropeMaterial = new THREE.MeshStandardMaterial({ 
-                color: 0x8B4513, // Brown color for rope
+    createTerrainFeatures() {
+        // Create interactive rocks scattered on terrain
+        const rockGeometry = new THREE.DodecahedronGeometry(0.5, 1);
+        const rockColors = [0x696969, 0x2f4f4f, 0x708090, 0x2e2e2e];
+        
+        for (let i = 0; i < 12; i++) {
+            const material = new THREE.MeshStandardMaterial({ 
+                color: rockColors[Math.floor(Math.random() * rockColors.length)],
                 roughness: 0.9,
                 metalness: 0.1
             });
-            const rope = new THREE.Mesh(ropeGeometry, ropeMaterial);
+            const rock = new THREE.Mesh(rockGeometry, material);
             
-            rope.position.x = (Math.random() - 0.5) * 6;
-            rope.position.y = 4;
-            rope.position.z = (Math.random() - 0.5) * 6;
+            // Random position
+            const x = (Math.random() - 0.5) * 80;
+            const z = (Math.random() - 0.5) * 80;
+            const y = this.getTerrainHeight(x, z) + 0.5;
             
-            rope.castShadow = true;
-            rope.userData = {
+            rock.position.set(x, y, z);
+            rock.rotation.set(
+                Math.random() * Math.PI,
+                Math.random() * Math.PI,
+                Math.random() * Math.PI
+            );
+            rock.scale.setScalar(0.5 + Math.random() * 0.8);
+            
+            rock.castShadow = true;
+            rock.receiveShadow = true;
+            rock.userData = { 
+                originalPosition: rock.position.clone(),
                 isInteractive: true,
-                swingable: true,
-                type: 'rope',
-                id: `rope_${i}`
+                id: `rock_${i}`,
+                type: 'rock'
             };
             
-            // Add attachment point at top
-            const attachmentGeometry = new THREE.SphereGeometry(0.05);
-            const attachmentMaterial = new THREE.MeshStandardMaterial({ 
-                color: 0x444444,
-                metalness: 0.8
-            });
-            const attachment = new THREE.Mesh(attachmentGeometry, attachmentMaterial);
-            attachment.position.copy(rope.position);
-            attachment.position.y += 1.5;
-            
-            this.scene.add(rope);
-            this.scene.add(attachment);
-            this.objects.push(rope);
+            this.scene.add(rock);
+            this.objects.push(rock);
         }
+        
+        // Create glowing crystals
+        const crystalGeometry = new THREE.OctahedronGeometry(0.3, 0);
+        const crystalColors = [0x00ffff, 0xff00ff, 0xffff00, 0x00ff00];
+        
+        for (let i = 0; i < 6; i++) {
+            const color = crystalColors[Math.floor(Math.random() * crystalColors.length)];
+            const material = new THREE.MeshStandardMaterial({ 
+                color: color,
+                emissive: new THREE.Color(color).multiplyScalar(0.3),
+                transparent: true,
+                opacity: 0.8,
+                roughness: 0.1,
+                metalness: 0.3
+            });
+            const crystal = new THREE.Mesh(crystalGeometry, material);
+            
+            const x = (Math.random() - 0.5) * 60;
+            const z = (Math.random() - 0.5) * 60;
+            const y = this.getTerrainHeight(x, z) + 0.8;
+            
+            crystal.position.set(x, y, z);
+            crystal.rotation.y = Math.random() * Math.PI * 2;
+            
+            crystal.castShadow = true;
+            crystal.userData = { 
+                originalPosition: crystal.position.clone(),
+                isInteractive: true,
+                id: `crystal_${i}`,
+                type: 'crystal',
+                floating: true,
+                floatSpeed: 0.5 + Math.random() * 0.5
+            };
+            
+            // Add point light for glow effect
+            const light = new THREE.PointLight(color, 0.5, 3);
+            light.position.copy(crystal.position);
+            this.scene.add(light);
+            crystal.userData.light = light;
+            
+            this.scene.add(crystal);
+            this.objects.push(crystal);
+        }
+    }
+    
+    createProceduralTexture(color1, color2) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 64;
+        canvas.height = 64;
+        const ctx = canvas.getContext('2d');
+        
+        // Create noise pattern
+        const imageData = ctx.createImageData(64, 64);
+        const data = imageData.data;
+        
+        for (let i = 0; i < data.length; i += 4) {
+            const noise = Math.random();
+            const color = noise > 0.5 ? this.hexToRgb(color1) : this.hexToRgb(color2);
+            data[i] = color.r;
+            data[i + 1] = color.g;
+            data[i + 2] = color.b;
+            data[i + 3] = 255;
+        }
+        
+        ctx.putImageData(imageData, 0, 0);
+        
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.generateMipmaps = true;
+        texture.minFilter = THREE.LinearMipmapLinearFilter;
+        return texture;
+    }
+    
+    hexToRgb(hex) {
+        const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+        return result ? {
+            r: parseInt(result[1], 16),
+            g: parseInt(result[2], 16),
+            b: parseInt(result[3], 16)
+        } : { r: 0, g: 0, b: 0 };
+    }
+    
+    noise(x, y) {
+        // Simple noise function
+        return (Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 - 0.5;
+    }
+    
+    getTerrainHeight(x, z) {
+        if (!this.terrain) return 0;
+        
+        // Simple height calculation - in a real implementation you'd raycast against terrain
+        let height = 0;
+        height += this.noise(x * 0.01, z * 0.01) * 8;
+        height += this.noise(x * 0.02, z * 0.02) * 4;
+        height += this.noise(x * 0.05, z * 0.05) * 2;
+        height += this.noise(x * 0.1, z * 0.1) * 1;
+        return height;
     }
 
     setupEventListeners() {
@@ -134,12 +235,17 @@ export class InteractiveObjects {
     }
 
     update(time) {
-        // Animate floating objects
+        // Animate floating crystals
         this.objects.forEach(obj => {
             if (obj.userData.floating && !this.isObjectGrabbed(obj)) {
                 obj.position.y = obj.userData.originalPosition.y + 
-                    Math.sin(time * 0.001 * obj.userData.floatSpeed) * 0.5;
+                    Math.sin(time * 0.001 * obj.userData.floatSpeed) * 0.3;
                 obj.rotation.y += 0.01;
+                
+                // Update light position if it has one
+                if (obj.userData.light) {
+                    obj.userData.light.position.copy(obj.position);
+                }
             }
         });
 
@@ -376,6 +482,8 @@ export class InteractiveObjects {
     }
 
     changeRandomObjectColor() {
+        if (this.objects.length === 0) return;
+        
         const randomIndex = Math.floor(Math.random() * this.objects.length);
         const object = this.objects[randomIndex];
         
