@@ -384,7 +384,7 @@ export class InteractiveObjects {
             if (obj.userData.type === 'palette') {
                 const distance = position.distanceTo(obj.position);
                 if (distance < 0.3) {
-                    this.checkColorSwatchInteraction(position, obj);
+                    this.checkColorSwatchTap(position, obj);
                 }
             }
         });
