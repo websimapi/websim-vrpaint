@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+
 export class MultiplayerManager {
     constructor(scene, camera, renderer) {
         this.scene = scene;
