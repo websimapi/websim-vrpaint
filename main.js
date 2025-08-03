@@ -5,6 +5,7 @@ import { InteractiveObjects } from './interactiveObjects.js';
 import { HandTracking } from './handTracking.js';
 import { DebugPanel } from './debugPanel.js';
 import { SceneManager } from './sceneManager.js';
+import { MultiplayerManager } from './multiplayerManager.js';
 
 class VRDemo {
     constructor() {
@@ -13,6 +14,7 @@ class VRDemo {
         this.interactiveObjects = null;
         this.handTracking = null;
         this.debugPanel = null;
+        this.multiplayerManager = null;
         
         // Debug tracking
         this.lastInputTime = Date.now();
@@ -21,7 +23,7 @@ class VRDemo {
         this.init();
     }
 
-    init() {
+    async init() {
         // Initialize scene manager
         this.sceneManager = new SceneManager();
         this.sceneManager.setupScene();
@@ -39,6 +41,17 @@ class VRDemo {
         this.interactiveObjects = new InteractiveObjects(this.sceneManager.getScene(), this.controllerManager);
         this.handTracking = new HandTracking();
         this.debugPanel = new DebugPanel();
+        
+        // Initialize multiplayer
+        this.multiplayerManager = new MultiplayerManager(
+            this.sceneManager.getScene(),
+            this.sceneManager.getCamera(),
+            this.sceneManager.getRenderer()
+        );
+        await this.multiplayerManager.initialize();
+        
+        // Connect multiplayer to interactive objects
+        this.interactiveObjects.setMultiplayerManager(this.multiplayerManager);
         
         // Make hand tracker globally accessible for drawing
         window.handTracker = this.handTracking;
@@ -69,11 +82,13 @@ class VRDemo {
         // Add session event listeners
         this.sceneManager.getRenderer().xr.addEventListener('sessionstart', () => {
             this.debugPanel.updateSessionStatus('VR Session Active');
+            this.multiplayerManager.updateVRMode(true);
             console.log('VR Session Started');
         });
         
         this.sceneManager.getRenderer().xr.addEventListener('sessionend', () => {
             this.debugPanel.updateSessionStatus('VR Session Ended');
+            this.multiplayerManager.updateVRMode(false);
             console.log('VR Session Ended');
         });
     }
@@ -114,6 +129,22 @@ class VRDemo {
             
             // Update interactive objects (including drawing)
             this.interactiveObjects.update(time);
+            
+            // Update player position for multiplayer
+            const camera = this.sceneManager.getCamera();
+            this.multiplayerManager.updatePlayerPosition(
+                { x: camera.position.x, y: camera.position.y, z: camera.position.z },
+                { x: camera.rotation.x, y: camera.rotation.y, z: camera.rotation.z }
+            );
+        } else {
+            // Desktop mode - still update multiplayer
+            this.interactiveObjects.update(time);
+            
+            const camera = this.sceneManager.getCamera();
+            this.multiplayerManager.updatePlayerPosition(
+                { x: camera.position.x, y: camera.position.y, z: camera.position.z },
+                { x: camera.rotation.x, y: camera.rotation.y, z: camera.rotation.z }
+            );
         }
 
         this.sceneManager.getRenderer().render(this.sceneManager.getScene(), this.sceneManager.getCamera());

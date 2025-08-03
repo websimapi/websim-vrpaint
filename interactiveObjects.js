@@ -18,10 +18,19 @@ export class InteractiveObjects {
         this.isDrawing = false;
         this.currentStroke = [];
         this.strokes = [];
+        this.currentStrokeId = null;
+        
+        // Multiplayer support
+        this.multiplayerManager = null;
+        this.remoteStrokes = new Map(); // Track remote player strokes
         
         this.createPaintPalette();
         this.createPaintBrush();
         this.setupEventListeners();
+    }
+
+    setMultiplayerManager(multiplayerManager) {
+        this.multiplayerManager = multiplayerManager;
     }
 
     createPaintPalette() {
@@ -130,6 +139,19 @@ export class InteractiveObjects {
         
         document.addEventListener('handPinchEnd', (event) => {
             this.onRelease(event.detail.handedness, 'hand');
+        });
+
+        // Listen for remote drawing events
+        document.addEventListener('remoteStrokeStart', (event) => {
+            this.handleRemoteStrokeStart(event.detail);
+        });
+
+        document.addEventListener('remoteStrokePoint', (event) => {
+            this.handleRemoteStrokePoint(event.detail);
+        });
+
+        document.addEventListener('remoteStrokeEnd', (event) => {
+            this.handleRemoteStrokeEnd(event.detail);
         });
     }
 
@@ -260,7 +282,14 @@ export class InteractiveObjects {
     startDrawing(startPosition, color) {
         this.isDrawing = true;
         this.currentStroke = [startPosition.clone()];
+        this.currentStrokeId = `${Date.now()}_${Math.random()}`;
+        
         console.log('Started drawing stroke with color:', color);
+
+        // Broadcast to multiplayer if available
+        if (this.multiplayerManager) {
+            this.multiplayerManager.broadcastStrokeStart(startPosition, color, this.currentStrokeId);
+        }
     }
 
     continueDrawing(position) {
@@ -272,6 +301,11 @@ export class InteractiveObjects {
             if (distance > 0.005) {
                 this.currentStroke.push(position.clone());
                 this.renderStroke();
+
+                // Broadcast to multiplayer if available
+                if (this.multiplayerManager) {
+                    this.multiplayerManager.broadcastStrokePoint(position);
+                }
             }
         }
     }
@@ -280,10 +314,16 @@ export class InteractiveObjects {
         if (this.isDrawing && this.currentStroke.length > 1) {
             this.strokes.push([...this.currentStroke]);
             console.log('Finished stroke with', this.currentStroke.length, 'points');
+
+            // Broadcast to multiplayer if available
+            if (this.multiplayerManager) {
+                this.multiplayerManager.broadcastStrokeEnd();
+            }
         }
         
         this.isDrawing = false;
         this.currentStroke = [];
+        this.currentStrokeId = null;
     }
 
     renderStroke() {
@@ -328,5 +368,72 @@ export class InteractiveObjects {
         // Change palette or brush color randomly
         const randomColor = Math.random() * 0xffffff;
         this.selectColor(randomColor);
+    }
+
+    handleRemoteStrokeStart(detail) {
+        const { strokeId, position, color, clientId, username } = detail;
+        
+        console.log(`Remote stroke started by ${username}:`, strokeId);
+        
+        // Create new stroke for remote player
+        const strokePoints = [new THREE.Vector3(position.x, position.y, position.z)];
+        const material = new THREE.LineBasicMaterial({ 
+            color: color,
+            linewidth: 2
+        });
+        
+        this.remoteStrokes.set(strokeId, {
+            points: strokePoints,
+            material: material,
+            clientId: clientId,
+            line: null
+        });
+    }
+
+    handleRemoteStrokePoint(detail) {
+        const { position, clientId } = detail;
+        
+        // Find the active stroke for this client
+        let activeStroke = null;
+        for (const [strokeId, stroke] of this.remoteStrokes.entries()) {
+            if (stroke.clientId === clientId && !stroke.finished) {
+                activeStroke = stroke;
+                break;
+            }
+        }
+        
+        if (activeStroke) {
+            activeStroke.points.push(new THREE.Vector3(position.x, position.y, position.z));
+            this.renderRemoteStroke(activeStroke);
+        }
+    }
+
+    handleRemoteStrokeEnd(detail) {
+        const { clientId } = detail;
+        
+        // Mark stroke as finished for this client
+        for (const [strokeId, stroke] of this.remoteStrokes.entries()) {
+            if (stroke.clientId === clientId && !stroke.finished) {
+                stroke.finished = true;
+                console.log(`Remote stroke finished:`, strokeId);
+                break;
+            }
+        }
+    }
+
+    renderRemoteStroke(stroke) {
+        if (stroke.points.length < 2) return;
+        
+        // Remove previous line if it exists
+        if (stroke.line) {
+            this.scene.remove(stroke.line);
+        }
+        
+        // Create new line for remote stroke
+        const geometry = new THREE.BufferGeometry().setFromPoints(stroke.points);
+        const line = new THREE.Line(geometry, stroke.material);
+        line.name = `remoteStroke_${stroke.clientId}`;
+        stroke.line = line;
+        this.scene.add(line);
     }
 }
