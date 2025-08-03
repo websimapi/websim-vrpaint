@@ -312,6 +312,12 @@ export class InteractiveObjects {
 
     stopDrawing() {
         if (this.isDrawing && this.currentStroke.length > 1) {
+            // Create permanent stroke line before clearing current stroke
+            const permanentGeometry = new THREE.BufferGeometry().setFromPoints(this.currentStroke);
+            const permanentLine = new THREE.Line(permanentGeometry, this.drawingMaterial.clone());
+            permanentLine.name = `permanentStroke_${Date.now()}_${Math.random()}`;
+            this.scene.add(permanentLine);
+            
             this.strokes.push([...this.currentStroke]);
             console.log('Finished stroke with', this.currentStroke.length, 'points');
 
@@ -319,6 +325,12 @@ export class InteractiveObjects {
             if (this.multiplayerManager) {
                 this.multiplayerManager.broadcastStrokeEnd();
             }
+        }
+        
+        // Remove the temporary current stroke line
+        const existingLine = this.scene.getObjectByName('currentStroke');
+        if (existingLine) {
+            this.scene.remove(existingLine);
         }
         
         this.isDrawing = false;
