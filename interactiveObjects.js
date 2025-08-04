@@ -187,13 +187,7 @@ export class InteractiveObjects {
     }
 
     onGrab(handedness, inputType, detail) {
-        // Add color sphere to grabbable objects if it exists
-        const grabbableObjects = [...this.allInteractiveObjects];
-        if (this.paletteManager.colorSphere) {
-            grabbableObjects.push(this.paletteManager.colorSphere);
-        }
-        
-        this.interactionManager.onGrab(handedness, inputType, detail, grabbableObjects);
+        this.interactionManager.onGrab(handedness, inputType, detail, this.allInteractiveObjects);
     }
 
     onRelease(handedness, inputType) {
