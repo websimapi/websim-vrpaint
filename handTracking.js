@@ -76,8 +76,9 @@ export class HandTracking {
         const hand = inputSource.hand;
         const handedness = inputSource.handedness;
         
-        // Get joint poses
+        // Get joint poses - now including middle finger for slider interaction
         const indexTip = hand.get('index-finger-tip');
+        const middleTip = hand.get('middle-finger-tip');
         const thumbTip = hand.get('thumb-tip');
         const wrist = hand.get('wrist');
         const indexProximal = hand.get('index-finger-phalanx-proximal');
@@ -85,6 +86,7 @@ export class HandTracking {
         if (indexTip && thumbTip && wrist) {
             const refSpace = xr.getReferenceSpace();
             const indexPose = frame.getJointPose(indexTip, refSpace);
+            const middlePose = middleTip ? frame.getJointPose(middleTip, refSpace) : null;
             const thumbPose = frame.getJointPose(thumbTip, refSpace);
             const wristPose = frame.getJointPose(wrist, refSpace);
             const indexProximalPose = indexProximal ? frame.getJointPose(indexProximal, refSpace) : null;
@@ -102,6 +104,16 @@ export class HandTracking {
                 
                 // Enhanced grab detection
                 this.detectGrabGesture(handedness, indexPose, thumbPose, indexProximalPose, interactiveObjects);
+                
+                // Enhanced finger touch detection - now includes both index and middle finger
+                const indexTipPosition = new THREE.Vector3(indexPose.transform.position.x, indexPose.transform.position.y, indexPose.transform.position.z);
+                this.detectFingerTouch(handedness, indexTipPosition, interactiveObjects, 'index');
+                
+                // Add middle finger touch detection for slider interaction
+                if (middlePose) {
+                    const middleTipPosition = new THREE.Vector3(middlePose.transform.position.x, middlePose.transform.position.y, middlePose.transform.position.z);
+                    this.detectFingerTouch(handedness, middleTipPosition, interactiveObjects, 'middle');
+                }
                 
                 // Collect hand tracking data for multiplayer
                 this.collectHandTrackingData(hand, handedness, frame, xr);
@@ -249,8 +261,8 @@ export class HandTracking {
         this.pinchStates.set(handedness, isPinching);
     }
 
-    detectFingerTouch(handedness, fingerTipPosition, interactiveObjects) {
-        // Check if finger tip is touching a color swatch
+    detectFingerTouch(handedness, fingerTipPosition, interactiveObjects, fingerType = 'index') {
+        // Check if finger tip is touching a color swatch or slider (now works for both index and middle finger)
         interactiveObjects.checkFingerTouchColorSelection(handedness, fingerTipPosition);
     }
 

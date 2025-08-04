@@ -139,16 +139,16 @@ export class PaletteManager {
         };
         parentGroup.add(sliderTrack);
 
-        // Slider handle (triangular shape showing size)
-        const sliderHandleGeometry = new THREE.ConeGeometry(0.008, 0.015, 3);
+        // Slider handle (larger cone that sticks out more)
+        const sliderHandleGeometry = new THREE.ConeGeometry(0.015, 0.025, 6); // Made larger and taller
         const sliderHandleMaterial = new THREE.MeshBasicMaterial({ color: 0x4ecdc4 });
         const sliderHandle = new THREE.Mesh(sliderHandleGeometry, sliderHandleMaterial);
         sliderHandle.rotation.x = -Math.PI / 2;
         sliderHandle.rotation.z = Math.PI / 2; // Point the triangle to the right
         
-        // Position handle based on current brush size
+        // Position handle based on current brush size and make it stick out more
         const sliderPosition = this.getBrushSizeSliderPosition();
-        sliderHandle.position.set(sliderPosition, 0.018, 0.1);
+        sliderHandle.position.set(sliderPosition, 0.025, 0.1); // Raised higher to stick out more
         sliderHandle.userData = { 
             type: 'sliderHandle', 
             interactable: true,
@@ -189,8 +189,9 @@ export class PaletteManager {
             this.localPaletteObject.traverse(item => {
                 if (item.userData.type === 'sliderHandle') {
                     item.position.x = clampedPosition;
+                    item.position.y = 0.025; // Keep it raised to stick out more
                     // Scale the triangle to show brush size
-                    const sizeScale = 0.5 + (normalizedPosition * 1.5);
+                    const sizeScale = 0.8 + (normalizedPosition * 1.0); // Adjusted scaling for larger handle
                     item.scale.set(sizeScale, sizeScale, sizeScale);
                 }
             });
@@ -298,13 +299,14 @@ export class PaletteManager {
         const distance = fingerTipPosition.distanceTo(worldPos);
         const touchKey = `${handedness}_slider`;
         
-        if (distance < 0.025) { // Larger touch area for slider
+        // Increased touch area for easier interaction
+        if (distance < 0.04) { // Increased from 0.025 to 0.04 for larger touch area
             const now = Date.now();
             const lastTouchTime = this.lastSliderTouch.get(touchKey) || 0;
             
             // Check if this is the start of a new drag
             if (!this.sliderDragStart.has(touchKey)) {
-                if (now - lastTouchTime > 100) { // Shorter cooldown for slider
+                if (now - lastTouchTime > 50) { // Reduced cooldown for more responsive interaction
                     console.log(`${handedness} started dragging brush size slider`);
                     this.sliderDragStart.set(touchKey, {
                         startTime: now,
