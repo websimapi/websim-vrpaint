@@ -18,6 +18,9 @@ export class InteractiveObjects {
         this.drawingManager = new DrawingManager(scene);
         this.interactionManager = new InteractionManager(scene);
         
+        // Make palette manager globally accessible for slider interaction checks
+        window.paletteManager = this.paletteManager;
+        
         // Don't create objects immediately, wait for multiplayer connection
         this.setupEventListeners();
     }

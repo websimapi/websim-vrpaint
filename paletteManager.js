@@ -43,17 +43,22 @@ export class PaletteManager {
             const trackWorldPos = new THREE.Vector3();
             sliderTrack.getWorldPosition(trackWorldPos);
             
-            // Check if pinch is near either the handle or track (larger detection area)
+            // Increased detection area significantly for easier interaction
             const distanceToHandle = pinchPosition.distanceTo(handleWorldPos);
             const distanceToTrack = pinchPosition.distanceTo(trackWorldPos);
             
-            if (distanceToHandle < 0.06 || distanceToTrack < 0.04) {
+            if (distanceToHandle < 0.12 || distanceToTrack < 0.08) { // Much larger detection areas
                 console.log(`${handedness} started pinching slider`);
                 this.sliderPinchActive.set(handedness, {
                     active: true,
                     startPosition: pinchPosition.clone(),
                     startSliderPosition: this.getBrushSizeSliderPosition()
                 });
+                
+                // Dispatch event to prevent palette grabbing
+                document.dispatchEvent(new CustomEvent('sliderInteractionStart', {
+                    detail: { handedness, position: pinchPosition }
+                }));
             }
         }
     }
@@ -62,6 +67,11 @@ export class PaletteManager {
         if (this.sliderPinchActive.has(handedness)) {
             console.log(`${handedness} stopped pinching slider`);
             this.sliderPinchActive.delete(handedness);
+            
+            // Dispatch event to allow palette grabbing again
+            document.dispatchEvent(new CustomEvent('sliderInteractionEnd', {
+                detail: { handedness }
+            }));
         }
     }
 
@@ -200,60 +210,78 @@ export class PaletteManager {
     }
 
     createBrushSizeSlider(parentGroup) {
-        // Slider base track
-        const sliderTrackGeometry = new THREE.BoxGeometry(0.2, 0.005, 0.01);
-        const sliderTrackMaterial = new THREE.MeshBasicMaterial({ color: 0x666666 });
+        // Slider base track - made wider and more visible
+        const sliderTrackGeometry = new THREE.BoxGeometry(0.24, 0.008, 0.015); // Wider and taller
+        const sliderTrackMaterial = new THREE.MeshBasicMaterial({ color: 0x444444 });
         const sliderTrack = new THREE.Mesh(sliderTrackGeometry, sliderTrackMaterial);
-        sliderTrack.position.set(0, 0.013, 0.1);
+        sliderTrack.position.set(0, 0.015, 0.1);
         sliderTrack.userData = { 
             type: 'sliderTrack', 
-            interactable: true 
+            interactable: true,
+            isSlider: true
         };
         parentGroup.add(sliderTrack);
 
-        // Slider handle (larger cone that sticks out more)
-        const sliderHandleGeometry = new THREE.ConeGeometry(0.015, 0.025, 6); // Made larger and taller
+        // Slider handle - made much larger and more prominent
+        const sliderHandleGeometry = new THREE.ConeGeometry(0.025, 0.04, 8); // Much larger
         const sliderHandleMaterial = new THREE.MeshBasicMaterial({ color: 0x4ecdc4 });
         const sliderHandle = new THREE.Mesh(sliderHandleGeometry, sliderHandleMaterial);
         sliderHandle.rotation.x = -Math.PI / 2;
-        sliderHandle.rotation.z = Math.PI / 2; // Point the triangle to the right
+        sliderHandle.rotation.z = Math.PI / 2;
         
-        // Position handle based on current brush size and make it stick out more
+        // Position handle based on current brush size and make it stick out significantly more
         const sliderPosition = this.getBrushSizeSliderPosition();
-        sliderHandle.position.set(sliderPosition, 0.025, 0.1); // Raised higher to stick out more
+        sliderHandle.position.set(sliderPosition, 0.035, 0.1); // Much higher to stick out more
         sliderHandle.userData = { 
             type: 'sliderHandle', 
             interactable: true,
-            isDraggable: true
+            isDraggable: true,
+            isSlider: true
         };
         parentGroup.add(sliderHandle);
 
+        // Add invisible larger collision area around slider for easier detection
+        const sliderCollisionGeometry = new THREE.BoxGeometry(0.28, 0.06, 0.04);
+        const sliderCollisionMaterial = new THREE.MeshBasicMaterial({ 
+            color: 0xff0000, 
+            transparent: true, 
+            opacity: 0.0 // Invisible but still detectable
+        });
+        const sliderCollision = new THREE.Mesh(sliderCollisionGeometry, sliderCollisionMaterial);
+        sliderCollision.position.set(0, 0.03, 0.1);
+        sliderCollision.userData = { 
+            type: 'sliderCollision', 
+            interactable: true,
+            isSlider: true
+        };
+        parentGroup.add(sliderCollision);
+
         // Add size indicators (small and large triangles at ends)
-        const smallIndicatorGeometry = new THREE.ConeGeometry(0.003, 0.008, 3);
+        const smallIndicatorGeometry = new THREE.ConeGeometry(0.004, 0.012, 4);
         const smallIndicator = new THREE.Mesh(smallIndicatorGeometry, new THREE.MeshBasicMaterial({ color: 0x999999 }));
         smallIndicator.rotation.x = -Math.PI / 2;
         smallIndicator.rotation.z = Math.PI / 2;
-        smallIndicator.position.set(-0.09, 0.015, 0.1);
+        smallIndicator.position.set(-0.1, 0.02, 0.1);
         parentGroup.add(smallIndicator);
 
-        const largeIndicatorGeometry = new THREE.ConeGeometry(0.008, 0.015, 3);
+        const largeIndicatorGeometry = new THREE.ConeGeometry(0.012, 0.02, 4);
         const largeIndicator = new THREE.Mesh(largeIndicatorGeometry, new THREE.MeshBasicMaterial({ color: 0x999999 }));
         largeIndicator.rotation.x = -Math.PI / 2;
         largeIndicator.rotation.z = Math.PI / 2;
-        largeIndicator.position.set(0.09, 0.015, 0.1);
+        largeIndicator.position.set(0.1, 0.02, 0.1);
         parentGroup.add(largeIndicator);
     }
 
     getBrushSizeSliderPosition() {
-        // Convert brush size to slider position (-0.08 to 0.08 range)
+        // Convert brush size to slider position (-0.1 to 0.1 range for wider track)
         const normalizedSize = (this.brushSize - this.minBrushSize) / (this.maxBrushSize - this.minBrushSize);
-        return -0.08 + (normalizedSize * 0.16);
+        return -0.1 + (normalizedSize * 0.2);
     }
 
     setBrushSizeFromSliderPosition(position) {
         // Convert slider position to brush size
-        const clampedPosition = Math.max(-0.08, Math.min(0.08, position));
-        const normalizedPosition = (clampedPosition + 0.08) / 0.16;
+        const clampedPosition = Math.max(-0.1, Math.min(0.1, position)); // Adjusted range for wider track
+        const normalizedPosition = (clampedPosition + 0.1) / 0.2;
         this.brushSize = this.minBrushSize + (normalizedPosition * (this.maxBrushSize - this.minBrushSize));
         
         // Update slider handle position
@@ -261,9 +289,9 @@ export class PaletteManager {
             this.localPaletteObject.traverse(item => {
                 if (item.userData.type === 'sliderHandle') {
                     item.position.x = clampedPosition;
-                    item.position.y = 0.025; // Keep it raised to stick out more
-                    // Scale the triangle to show brush size
-                    const sizeScale = 0.8 + (normalizedPosition * 1.0); // Adjusted scaling for larger handle
+                    item.position.y = 0.035; // Keep it raised high to stick out more
+                    // Scale the handle to show brush size
+                    const sizeScale = 1.0 + (normalizedPosition * 0.5);
                     item.scale.set(sizeScale, sizeScale, sizeScale);
                 }
             });
@@ -307,7 +335,7 @@ export class PaletteManager {
     }
 
     checkFingerTouchColorSelection(handedness, fingerTipPosition, allPalettes) {
-        const touchThreshold = 0.02; // Distance threshold for touch detection
+        const touchThreshold = 0.025; // Slightly increased for better detection
         
         // First check if we're actively pinching the slider
         const sliderPinch = this.sliderPinchActive.get(handedness);
@@ -325,9 +353,12 @@ export class PaletteManager {
             
             // Check if finger tip is near the palette
             const paletteDistance = fingerTipPosition.distanceTo(palette.position);
-            if (paletteDistance < 0.3) {
+            if (paletteDistance < 0.4) { // Increased detection range
                 // Check each interactive element
                 palette.children[0].children.forEach(item => {
+                    // Skip slider interactions here as they're handled separately
+                    if (item.userData.isSlider) return;
+                    
                     if (item.userData.type === 'colorSwatch') {
                         const worldPos = new THREE.Vector3();
                         item.getWorldPosition(worldPos);
@@ -373,8 +404,8 @@ export class PaletteManager {
         // Calculate the change in X position since pinch started
         const deltaX = currentPinchPosition.x - sliderPinch.startPosition.x;
         
-        // Scale the movement to be more responsive (multiply by 2 for more sensitivity)
-        const scaledDelta = deltaX * 2;
+        // Scale the movement to be more responsive but not too sensitive
+        const scaledDelta = deltaX * 1.5;
         
         // Calculate new slider position
         const newSliderPosition = sliderPinch.startSliderPosition + scaledDelta;
@@ -383,6 +414,10 @@ export class PaletteManager {
         this.setBrushSizeFromSliderPosition(newSliderPosition);
         
         console.log(`Slider pinch update: deltaX=${deltaX.toFixed(3)}, newPos=${newSliderPosition.toFixed(3)}, brushSize=${this.brushSize.toFixed(4)}`);
+    }
+
+    isSliderActive(handedness) {
+        return this.sliderPinchActive.has(handedness) && this.sliderPinchActive.get(handedness).active;
     }
 
     handleSliderInteraction(handedness, fingerTipPosition, sliderItem) {

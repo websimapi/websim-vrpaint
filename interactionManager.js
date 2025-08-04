@@ -5,6 +5,24 @@ export class InteractionManager {
         this.scene = scene;
         this.grabbedObjects = new Map(); // Track what each hand is holding
         this.multiplayerManager = null;
+        this.sliderInteractions = new Map(); // Track slider interactions per hand
+        this.setupSliderEventListeners();
+    }
+
+    setupSliderEventListeners() {
+        // Prevent palette grabbing when slider interaction starts
+        document.addEventListener('sliderInteractionStart', (event) => {
+            const { handedness } = event.detail;
+            this.sliderInteractions.set(handedness, true);
+            console.log(`Blocking palette grab for ${handedness} due to slider interaction`);
+        });
+
+        // Allow palette grabbing when slider interaction ends
+        document.addEventListener('sliderInteractionEnd', (event) => {
+            const { handedness } = event.detail;
+            this.sliderInteractions.delete(handedness);
+            console.log(`Allowing palette grab for ${handedness} - slider interaction ended`);
+        });
     }
 
     setMultiplayerManager(manager) {
@@ -15,6 +33,12 @@ export class InteractionManager {
         // If hand is already grabbing something, do not initiate another grab.
         if (this.grabbedObjects.has(handedness)) return;
 
+        // Check if slider interaction is active for this hand
+        if (this.sliderInteractions.has(handedness)) {
+            console.log(`Ignoring grab for ${handedness} - slider interaction active`);
+            return null;
+        }
+
         const grabPosition = inputType === 'hand' ? detail.position : this.getControllerPosition(handedness);
         if (!grabPosition) return;
         
@@ -23,6 +47,14 @@ export class InteractionManager {
         
         objects.forEach(obj => {
             if (obj.userData.grabbable) {
+                // For palettes, check if we're near slider area first
+                if (obj.userData.type === 'palette') {
+                    if (this.isNearSliderArea(grabPosition, obj)) {
+                        console.log(`Near slider area, not grabbing palette for ${handedness}`);
+                        return; // Skip palette grabbing if near slider
+                    }
+                }
+                
                 const distance = this.distanceToGrabbable(grabPosition, obj);
                 if (distance < 0.2 && distance < closestDistance) {
                     closestObject = obj;
@@ -65,6 +97,22 @@ export class InteractionManager {
         }
 
         return closestObject;
+    }
+
+    isNearSliderArea(position, paletteObject) {
+        // Check if the grab position is near the slider area of the palette
+        let sliderFound = false;
+        paletteObject.traverse(child => {
+            if (child.userData.isSlider) {
+                const worldPos = new THREE.Vector3();
+                child.getWorldPosition(worldPos);
+                const distance = position.distanceTo(worldPos);
+                if (distance < 0.15) { // Large detection area around slider
+                    sliderFound = true;
+                }
+            }
+        });
+        return sliderFound;
     }
 
     onRelease(handedness) {

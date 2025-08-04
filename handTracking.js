@@ -207,9 +207,14 @@ export class HandTracking {
             (indexPos.z + thumbPos.z) / 2
         );
 
-        // Add finger touch detection for color selection
+        // Add finger touch detection for color selection (but not during slider interaction)
         const indexTipPosition = new THREE.Vector3(indexPos.x, indexPos.y, indexPos.z);
-        this.detectFingerTouch(handedness, indexTipPosition, interactiveObjects);
+        
+        // Check if slider is active before processing other finger touches
+        const isSliderActive = this.isSliderActiveForHand(handedness);
+        if (!isSliderActive) {
+            this.detectFingerTouch(handedness, indexTipPosition, interactiveObjects);
+        }
 
         if (isPinching && !wasPinching) {
             // Pinch started
@@ -253,12 +258,22 @@ export class HandTracking {
             // Pinch continuing - update position
             this.lastPinchPositions.set(handedness, pinchPosition.clone());
             
-            // Trigger continuous interaction
-            interactiveObjects.onPinchInteraction(pinchPosition, handedness);
+            // Only trigger continuous interaction if not interacting with slider
+            if (!isSliderActive) {
+                interactiveObjects.onPinchInteraction(pinchPosition, handedness);
+            }
         }
 
         // Update pinch state
         this.pinchStates.set(handedness, isPinching);
+    }
+
+    isSliderActiveForHand(handedness) {
+        // Check if the palette manager has an active slider interaction for this hand
+        if (window.paletteManager && typeof window.paletteManager.isSliderActive === 'function') {
+            return window.paletteManager.isSliderActive(handedness);
+        }
+        return false;
     }
 
     detectFingerTouch(handedness, fingerTipPosition, interactiveObjects, fingerType = 'index') {
