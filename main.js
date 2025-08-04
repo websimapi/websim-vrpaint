@@ -104,11 +104,32 @@ class VRDemo {
             this.multiplayerManager.updateVRMode(true);
             console.log('VR Session Started');
             
-            // Add delay and re-initialize controllers to fix detection issues
-            setTimeout(() => {
-                console.log('Re-initializing controllers after VR session start...');
-                this.reinitializeControllers();
-            }, 500); // 500ms delay to allow VR system to fully establish
+            // Set up input source change listener for better controller detection
+            const session = renderer.xr.getSession();
+            if (session) {
+                session.addEventListener('inputsourceschange', (event) => {
+                    console.log('Input sources changed:', {
+                        added: event.added.length,
+                        removed: event.removed.length,
+                        total: session.inputSources.length
+                    });
+                    
+                    // Reinitialize controllers when input sources change
+                    event.added.forEach((inputSource, index) => {
+                        console.log(`New input source added: ${inputSource.handedness}, profiles:`, inputSource.profiles);
+                        // Trigger controller manager to handle new input source
+                        this.controllerManager.handleNewInputSource(inputSource);
+                    });
+                    
+                    event.removed.forEach((inputSource) => {
+                        console.log(`Input source removed: ${inputSource.handedness}`);
+                        this.controllerManager.handleRemovedInputSource(inputSource);
+                    });
+                });
+                
+                // Poll for controllers in the first few seconds after session start
+                this.pollForControllers(session);
+            }
         });
         
         renderer.xr.addEventListener('sessionend', () => {
@@ -117,6 +138,28 @@ class VRDemo {
             this.multiplayerManager.updateVRMode(false);
             console.log('VR Session Ended');
         });
+    }
+
+    pollForControllers(session) {
+        let pollCount = 0;
+        const maxPolls = 60; // Poll for 3 seconds at 20fps
+        
+        const pollInterval = setInterval(() => {
+            pollCount++;
+            const inputSources = session.inputSources;
+            
+            console.log(`Controller poll ${pollCount}/${maxPolls}: Found ${inputSources.length} input sources`);
+            
+            if (inputSources.length > 0 || pollCount >= maxPolls) {
+                clearInterval(pollInterval);
+                console.log(`Controller polling finished. Found ${inputSources.length} input sources after ${pollCount} polls.`);
+                
+                // Ensure controller manager processes any found input sources
+                inputSources.forEach((inputSource) => {
+                    this.controllerManager.handleNewInputSource(inputSource);
+                });
+            }
+        }, 50); // Poll every 50ms
     }
 
     checkWebXRSupport() {
@@ -165,28 +208,6 @@ class VRDemo {
             canvas.style.width = '100vw';
             canvas.style.height = '100vh';
             canvas.style.zIndex = '1';
-        }
-    }
-
-    reinitializeControllers() {
-        // Re-setup controllers to ensure proper detection in VR
-        if (this.sceneManager && this.isVRSessionActive) {
-            console.log('Reinitializing controllers for proper VR detection...');
-            
-            // Clear existing controller manager state
-            if (this.controllerManager) {
-                this.controllerManager = null;
-            }
-            
-            // Recreate controller manager with fresh state
-            this.controllerManager = new VRControllerManager(this.sceneManager.getControllers());
-            
-            // Update interactive objects with new controller manager
-            if (this.interactiveObjects) {
-                this.interactiveObjects.controllerManager = this.controllerManager;
-            }
-            
-            console.log('Controllers reinitialized successfully');
         }
     }
 

@@ -7,11 +7,31 @@ export class VRControllerManager {
     constructor(controllers) {
         this.controllers = controllers;
         this.debugRawInput = true;
+        this.knownInputSources = new Set(); // Track known input sources
         
         // Initialize sub-modules
         this.buttonHandler = new ButtonHandler();
         this.stateManager = new GamepadStateManager();
         this.eventProcessor = new InputEventProcessor();
+    }
+
+    handleNewInputSource(inputSource) {
+        const sourceKey = `${inputSource.handedness}_${inputSource.targetRayMode}`;
+        if (!this.knownInputSources.has(sourceKey)) {
+            this.knownInputSources.add(sourceKey);
+            console.log(`Registered new input source: ${inputSource.handedness} (${inputSource.targetRayMode})`);
+            
+            // Initialize gamepad state for this input source
+            if (inputSource.gamepad) {
+                this.stateManager.initializeState(inputSource.handedness, Date.now());
+            }
+        }
+    }
+
+    handleRemovedInputSource(inputSource) {
+        const sourceKey = `${inputSource.handedness}_${inputSource.targetRayMode}`;
+        this.knownInputSources.delete(sourceKey);
+        console.log(`Removed input source: ${inputSource.handedness} (${inputSource.targetRayMode})`);
     }
 
     update(frame, xr) {
@@ -23,14 +43,26 @@ export class VRControllerManager {
 
         const timestamp = Date.now();
         
+        // More robust input source handling
+        if (!session.inputSources || session.inputSources.length === 0) {
+            // Log less frequently when no input sources are available
+            if (timestamp % 2000 < 50) {
+                console.log(`[${timestamp}] No input sources available yet, waiting...`);
+            }
+            return;
+        }
+        
         // Log all input sources for debugging
         if (this.debugRawInput && timestamp % 1000 < 50) {
             this.logInputSourcesDebug(session.inputSources, timestamp);
         }
 
-        // Update gamepad states
+        // Update gamepad states with better error handling
         try {
             for (const inputSource of session.inputSources) {
+                // Ensure we've registered this input source
+                this.handleNewInputSource(inputSource);
+                
                 if (inputSource.gamepad) {
                     try {
                         this.updateGamepadState(inputSource, timestamp);

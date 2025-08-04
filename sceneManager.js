@@ -108,6 +108,25 @@ export class SceneManager {
             this.scene.add(hand);
             this.hands.push(hand);
         }
+        
+        // Add a small delay to ensure controllers are properly initialized
+        setTimeout(() => {
+            console.log('Controllers setup completed, checking for available controllers...');
+            this.logControllerStatus();
+        }, 1000);
+    }
+
+    logControllerStatus() {
+        console.log('Controller status check:', {
+            controllersCount: this.controllers.length,
+            handsCount: this.hands.length,
+            controllers: this.controllers.map(c => ({
+                id: c.id,
+                handedness: c.handedness,
+                hasGrip: !!c.grip,
+                hasController: !!c.controller
+            }))
+        });
     }
 
     setupControllerEvents(controller, index, onControllerEvent) {
