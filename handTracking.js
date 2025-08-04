@@ -16,9 +16,333 @@ export class HandTracking {
         // Input source tracking
         this.lastHandSourceCheck = 0;
         this.handSourceCheckInterval = 2000; // Check every 2 seconds
+        
+        // Mobile hand tracking
+        this.isMobile = this.detectMobile();
+        this.mobileHandTracking = null;
+        this.camera = null;
+        this.hands = null;
+        this.cameraActive = false;
+        this.isVRMode = false;
+        
+        if (this.isMobile) {
+            this.initializeMobileHandTracking();
+        }
+    }
+
+    detectMobile() {
+        return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
+               (navigator.maxTouchPoints && navigator.maxTouchPoints > 2);
+    }
+
+    async initializeMobileHandTracking() {
+        try {
+            console.log('Initializing mobile hand tracking...');
+            
+            // Show mobile UI
+            const mobileUI = document.getElementById('mobile-hand-ui');
+            if (mobileUI) {
+                mobileUI.style.display = 'block';
+            }
+            
+            // Initialize MediaPipe Hands
+            this.hands = new window.Hands({
+                locateFile: (file) => {
+                    return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+                }
+            });
+            
+            this.hands.setOptions({
+                maxNumHands: 2,
+                modelComplexity: 1,
+                minDetectionConfidence: 0.5,
+                minTrackingConfidence: 0.5
+            });
+            
+            this.hands.onResults((results) => {
+                this.processMobileHandResults(results);
+            });
+            
+            // Set up camera
+            await this.setupMobileCamera();
+            
+            // Set up UI controls
+            this.setupMobileUI();
+            
+            console.log('Mobile hand tracking initialized successfully');
+            
+        } catch (error) {
+            console.error('Failed to initialize mobile hand tracking:', error);
+            const statusEl = document.getElementById('hand-tracking-status');
+            if (statusEl) {
+                statusEl.textContent = 'Hand tracking failed to initialize';
+            }
+        }
+    }
+
+    async setupMobileCamera() {
+        try {
+            const videoElement = document.getElementById('mobile-camera');
+            
+            this.camera = new window.Camera(videoElement, {
+                onFrame: async () => {
+                    if (this.cameraActive && this.hands) {
+                        await this.hands.send({ image: videoElement });
+                    }
+                },
+                width: 640,
+                height: 480
+            });
+            
+            // Update status
+            const statusEl = document.getElementById('hand-tracking-status');
+            if (statusEl) {
+                statusEl.textContent = 'Camera ready - Click toggle to start';
+            }
+            
+        } catch (error) {
+            console.error('Failed to setup mobile camera:', error);
+            const statusEl = document.getElementById('hand-tracking-status');
+            if (statusEl) {
+                statusEl.textContent = 'Camera access denied';
+            }
+        }
+    }
+
+    setupMobileUI() {
+        const toggleButton = document.getElementById('toggle-camera');
+        const videoElement = document.getElementById('mobile-camera');
+        const statusEl = document.getElementById('hand-tracking-status');
+        
+        if (toggleButton) {
+            toggleButton.addEventListener('click', async () => {
+                if (!this.cameraActive) {
+                    try {
+                        await this.camera.start();
+                        this.cameraActive = true;
+                        toggleButton.textContent = 'Stop Camera';
+                        videoElement.classList.add('active');
+                        if (statusEl) {
+                            statusEl.textContent = 'Hand tracking active';
+                        }
+                    } catch (error) {
+                        console.error('Failed to start camera:', error);
+                        if (statusEl) {
+                            statusEl.textContent = 'Failed to start camera';
+                        }
+                    }
+                } else {
+                    this.camera.stop();
+                    this.cameraActive = false;
+                    toggleButton.textContent = 'Start Camera';
+                    videoElement.classList.remove('active');
+                    if (statusEl) {
+                        statusEl.textContent = 'Hand tracking stopped';
+                    }
+                }
+            });
+        }
+    }
+
+    processMobileHandResults(results) {
+        if (!results.multiHandLandmarks || !this.cameraActive) return;
+        
+        const timestamp = Date.now();
+        
+        // Clear previous hand states
+        this.handJointData.clear();
+        
+        // Process each detected hand
+        for (let i = 0; i < results.multiHandLandmarks.length; i++) {
+            const landmarks = results.multiHandLandmarks[i];
+            const handedness = results.multiHandedness[i].label.toLowerCase();
+            
+            // Convert MediaPipe landmarks to our joint format
+            const jointData = this.convertMediaPipeLandmarks(landmarks);
+            
+            // Store hand data
+            this.handJointData.set(handedness, jointData);
+            
+            // Process hand gestures
+            this.processMobileHandGestures(handedness, landmarks, timestamp);
+            
+            // Broadcast hand tracking data
+            this.broadcastMobileHandData(handedness, jointData, timestamp);
+        }
+    }
+
+    convertMediaPipeLandmarks(landmarks) {
+        const jointData = {};
+        const jointMapping = {
+            0: 'wrist',
+            1: 'thumb-metacarpal',
+            2: 'thumb-phalanx-proximal',
+            3: 'thumb-phalanx-distal',
+            4: 'thumb-tip',
+            5: 'index-finger-metacarpal',
+            6: 'index-finger-phalanx-proximal',
+            7: 'index-finger-phalanx-intermediate',
+            8: 'index-finger-phalanx-distal',
+            9: 'index-finger-tip',
+            13: 'middle-finger-metacarpal',
+            14: 'middle-finger-phalanx-proximal',
+            15: 'middle-finger-phalanx-intermediate',
+            16: 'middle-finger-phalanx-distal',
+            17: 'middle-finger-tip',
+            17: 'ring-finger-metacarpal',
+            18: 'ring-finger-phalanx-proximal',
+            19: 'ring-finger-phalanx-intermediate',
+            20: 'ring-finger-phalanx-distal',
+            21: 'ring-finger-tip',
+            21: 'pinky-finger-metacarpal',
+            22: 'pinky-finger-phalanx-proximal',
+            23: 'pinky-finger-phalanx-intermediate',
+            24: 'pinky-finger-phalanx-distal',
+            25: 'pinky-finger-tip'
+        };
+        
+        landmarks.forEach((landmark, index) => {
+            const jointName = jointMapping[index];
+            if (jointName) {
+                // Convert normalized coordinates to world space
+                // MediaPipe gives normalized coordinates (0-1), we need to convert to 3D space
+                const worldX = (landmark.x - 0.5) * 2; // Convert to -1 to 1 range
+                const worldY = (0.5 - landmark.y) * 2; // Flip Y and convert to -1 to 1 range
+                const worldZ = landmark.z * 2; // Scale Z appropriately
+                
+                jointData[jointName] = {
+                    position: {
+                        x: worldX,
+                        y: worldY + 1.5, // Offset to be in front of camera
+                        z: worldZ - 2 // Move in front of camera
+                    },
+                    rotation: {
+                        x: 0,
+                        y: 0,
+                        z: 0,
+                        w: 1
+                    }
+                };
+            }
+        });
+        
+        return jointData;
+    }
+
+    processMobileHandGestures(handedness, landmarks, timestamp) {
+        // Get thumb tip and index finger tip for pinch detection
+        const thumbTip = landmarks[4];
+        const indexTip = landmarks[8];
+        
+        if (thumbTip && indexTip) {
+            // Calculate distance between fingertips
+            const dx = thumbTip.x - indexTip.x;
+            const dy = thumbTip.y - indexTip.y;
+            const dz = (thumbTip.z || 0) - (indexTip.z || 0);
+            const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            
+            const wasPinching = this.pinchStates.get(handedness) || false;
+            const isPinching = distance < 0.05; // Adjust threshold for mobile
+            
+            // Calculate pinch position in world space
+            const pinchPosition = new THREE.Vector3(
+                ((thumbTip.x + indexTip.x) / 2 - 0.5) * 2,
+                (0.5 - (thumbTip.y + indexTip.y) / 2) * 2 + 1.5,
+                ((thumbTip.z || 0) + (indexTip.z || 0)) / 2 * 2 - 2
+            );
+            
+            if (isPinching && !wasPinching) {
+                // Pinch started
+                this.pinchStartTime.set(handedness, timestamp);
+                this.lastPinchPositions.set(handedness, pinchPosition.clone());
+                
+                console.log(`Mobile ${handedness} hand pinch started`);
+                
+                document.dispatchEvent(new CustomEvent('handPinch', {
+                    detail: { 
+                        handedness, 
+                        position: pinchPosition.clone(),
+                        strength: Math.max(0, 1 - (distance / 0.05)),
+                        timestamp: timestamp
+                    }
+                }));
+                
+            } else if (!isPinching && wasPinching) {
+                // Pinch ended
+                const pinchStartTime = this.pinchStartTime.get(handedness) || timestamp;
+                const pinchDuration = timestamp - pinchStartTime;
+                
+                console.log(`Mobile ${handedness} hand pinch ended after ${pinchDuration}ms`);
+                
+                const pinchPosition = this.lastPinchPositions.get(handedness) || new THREE.Vector3();
+                
+                document.dispatchEvent(new CustomEvent('handPinchEnd', {
+                    detail: { 
+                        handedness,
+                        position: pinchPosition.clone(),
+                        duration: pinchDuration,
+                        timestamp: timestamp
+                    }
+                }));
+                
+                this.pinchStartTime.delete(handedness);
+                
+            } else if (isPinching && wasPinching) {
+                // Pinch continuing
+                this.lastPinchPositions.set(handedness, pinchPosition.clone());
+            }
+            
+            this.pinchStates.set(handedness, isPinching);
+        }
+    }
+
+    broadcastMobileHandData(handedness, jointData, timestamp) {
+        const lastUpdate = this.lastHandUpdate.get(handedness) || 0;
+        if (timestamp - lastUpdate < this.handUpdateInterval) return;
+        
+        const validJointCount = Object.keys(jointData).length;
+        
+        if (validJointCount >= 2) {
+            console.log(`[MOBILE HAND TRACKING] Broadcasting ${handedness} hand data: ${validJointCount} joints`);
+            
+            document.dispatchEvent(new CustomEvent('handTrackingData', {
+                detail: {
+                    handedness,
+                    joints: jointData,
+                    timestamp: timestamp,
+                    validJointCount,
+                    source: 'mobile'
+                }
+            }));
+            
+            this.lastHandUpdate.set(handedness, timestamp);
+        }
+    }
+
+    setVRMode(isVR) {
+        this.isVRMode = isVR;
+        
+        // Hide mobile UI in VR mode
+        const mobileUI = document.getElementById('mobile-hand-ui');
+        if (mobileUI) {
+            mobileUI.style.display = isVR ? 'none' : (this.isMobile ? 'block' : 'none');
+        }
+        
+        // Stop mobile camera in VR mode
+        if (isVR && this.cameraActive && this.camera) {
+            this.camera.stop();
+            this.cameraActive = false;
+            const toggleButton = document.getElementById('toggle-camera');
+            if (toggleButton) {
+                toggleButton.textContent = 'Start Camera';
+            }
+        }
     }
 
     update(frame, xr, interactiveObjects) {
+        // Only use VR hand tracking if in VR mode
+        if (!this.isVRMode) return;
+        
         const session = xr.getSession();
         if (!session) return;
 

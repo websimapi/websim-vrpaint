@@ -110,6 +110,7 @@ class VRDemo {
             
             this.debugPanel.updateSessionStatus('VR Session Starting - Initializing Input Sources...');
             this.multiplayerManager.updateVRMode(true);
+            this.handTracking.setVRMode(true);
             console.log('VR Session Started - Beginning initialization sequence');
             
             // Start input source initialization with delay
@@ -124,6 +125,7 @@ class VRDemo {
             this.inputSourcesReady = false;
             this.debugPanel.updateSessionStatus('VR Session Ended');
             this.multiplayerManager.updateVRMode(false);
+            this.handTracking.setVRMode(false);
             console.log('VR Session Ended');
         });
     }
@@ -192,19 +194,19 @@ class VRDemo {
                     // Setup VR button for VR-capable users (with proper session management)
                     this.setupVR();
                 } else {
-                    statusEl.textContent = 'WebXR VR not supported. Desktop mode enabled.';
+                    statusEl.textContent = 'WebXR VR not supported. Desktop/Mobile mode enabled.';
                     statusEl.className = 'not-supported';
                     // Keep desktop-only class, UI remains hidden, but ensure canvas is visible
                     this.ensureCanvasVisible();
                 }
             }).catch((error) => {
                 console.error('Error checking WebXR support:', error);
-                statusEl.textContent = 'Error checking VR support. Desktop mode enabled.';
+                statusEl.textContent = 'Error checking VR support. Desktop/Mobile mode enabled.';
                 statusEl.className = 'not-supported';
                 this.ensureCanvasVisible();
             });
         } else {
-            statusEl.textContent = 'WebXR not available. Desktop mode enabled.';
+            statusEl.textContent = 'WebXR not available. Desktop/Mobile mode enabled.';
             statusEl.className = 'not-supported';
             // Keep desktop-only class, UI remains hidden, but ensure canvas is visible
             this.ensureCanvasVisible();
@@ -239,7 +241,7 @@ class VRDemo {
                 // Update controller manager
                 this.controllerManager.update(frame, this.sceneManager.getRenderer().xr);
                 
-                // Update hand tracking (for drawing only)
+                // Update hand tracking (for drawing only) - VR mode
                 this.handTracking.update(frame, this.sceneManager.getRenderer().xr, this.interactiveObjects);
             }
             
@@ -253,7 +255,7 @@ class VRDemo {
                 { x: camera.rotation.x, y: camera.rotation.y, z: camera.rotation.z }
             );
         } else {
-            // Desktop mode - still update multiplayer
+            // Desktop/Mobile mode - still update multiplayer and mobile hand tracking runs independently
             this.interactiveObjects.update(time);
             
             const camera = this.sceneManager.getCamera();

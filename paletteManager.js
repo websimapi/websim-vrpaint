@@ -11,41 +11,19 @@ export class PaletteManager {
     }
 
     createPaintPalette(clientId, username, isLocalPlayer) {
-        // Create artistic palette shape - oval with thumb hole
-        const paletteShape = new THREE.Shape();
-        
-        // Create main oval shape (kidney-shaped palette)
-        const width = 0.35;
-        const height = 0.25;
-        paletteShape.absellipse(0, 0, width/2, height/2, 0, Math.PI * 2, false, 0);
-        
-        // Create thumb hole
-        const thumbHole = new THREE.Path();
-        thumbHole.absellipse(-width/3, -height/4, 0.04, 0.03, 0, Math.PI * 2, true);
-        paletteShape.holes.push(thumbHole);
-        
-        // Extrude the shape to give it thickness
-        const extrudeSettings = {
-            depth: 0.02,
-            bevelEnabled: false
-        };
-        
-        const paletteGeometry = new THREE.ExtrudeGeometry(paletteShape, extrudeSettings);
+        // Create palette base
+        const paletteGeometry = new THREE.BoxGeometry(0.3, 0.02, 0.2);
         const paletteMaterial = new THREE.MeshBasicMaterial({ color: 0xf0f0f0 });
         const palette = new THREE.Mesh(paletteGeometry, paletteMaterial);
-        
-        // Rotate to lay flat
-        palette.rotation.x = -Math.PI / 2;
-        
-        palette.position.set(isLocalPlayer ? 0.2 : 9999, isLocalPlayer ? 1.0 : 9999, isLocalPlayer ? -0.3 : 9999);
+        palette.position.set(isLocalPlayer ? 0.2 : 9999, isLocalPlayer ? 1.0 : 9999, isLocalPlayer ? -0.3 : 9999); // Position local player's palette, hide others initially
         palette.userData = { 
             type: 'palette', 
             grabbable: true,
-            size: new THREE.Vector3(width, 0.02, height), // Update size for grabbing
+            size: new THREE.Vector3(0.3, 0.02, 0.2), // Store size for edge grabbing
             clientId: clientId
         };
         
-        // Add color swatches arranged in artistic palette style
+        // Add color swatches
         const colors = [
             0xff0000, // Red
             0x00ff00, // Green  
@@ -65,18 +43,16 @@ export class PaletteManager {
             const swatchMaterial = new THREE.MeshBasicMaterial({ color: color });
             const swatch = new THREE.Mesh(swatchGeometry, swatchMaterial);
             
-            // Rotate swatch to lay flat on the palette surface
+            // Rotate swatch to lay flat on the palette surface (90 degrees around X axis)
             swatch.rotation.x = -Math.PI / 2;
             
-            // Arrange swatches around the edge of the oval palette in an artistic manner
-            const angle = (index / colors.length) * Math.PI * 2;
-            const radiusX = width/2.5; // Slightly inside the edge
-            const radiusY = height/2.5;
-            
+            // Arrange in 2 rows of 5
+            const row = Math.floor(index / 5);
+            const col = index % 5;
             swatch.position.set(
-                Math.cos(angle) * radiusX,
+                (col - 2) * 0.055, 
                 0.011, 
-                Math.sin(angle) * radiusY
+                (row - 0.5) * 0.055
             );
             swatch.userData = { 
                 type: 'colorSwatch', 

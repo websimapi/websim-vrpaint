@@ -13,6 +13,12 @@
         }
     }
     </script>
+    
+    <!-- MediaPipe Hands for mobile hand tracking -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
 </head>
 <body class="desktop-only">
     <div id="info">
@@ -32,6 +38,10 @@
             <li>- Click and drag to paint</li>
             <li>- View and collaborate with VR users</li>
             <li>- Real-time synchronized drawing</li>
+            <li><strong>Mobile Mode:</strong></li>
+            <li>- Point camera at hands for tracking</li>
+            <li>- Pinch gestures to interact</li>
+            <li>- Draw in 3D space with hand movements</li>
         </ul>
     </div>
 
@@ -70,6 +80,16 @@
                 <div id="raw-input-data" style="font-family: monospace; font-size: 10px; max-height: 100px; overflow-y: auto;">No data</div>
             </div>
         </div>
+    </div>
+
+    <!-- Mobile hand tracking video element (hidden) -->
+    <video id="mobile-camera" style="display: none;" autoplay muted playsinline></video>
+    <canvas id="hand-tracking-canvas" style="display: none;"></canvas>
+    
+    <!-- Mobile hand tracking UI -->
+    <div id="mobile-hand-ui" style="display: none;">
+        <div id="hand-tracking-status">Initializing camera...</div>
+        <button id="toggle-camera" style="margin-top: 10px; padding: 10px 15px; background: #4ecdc4; border: none; border-radius: 5px; color: white; cursor: pointer;">Toggle Camera</button>
     </div>
 
     <script type="module" src="main.js"></script>

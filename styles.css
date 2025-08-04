@@ -181,3 +181,49 @@ canvas {
     display: block;
     background: transparent;
 }
+
+/* Mobile hand tracking UI */
+#mobile-hand-ui {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    background: rgba(0, 0, 0, 0.8);
+    padding: 15px;
+    border-radius: 8px;
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    z-index: 110;
+    min-width: 200px;
+}
+
+#hand-tracking-status {
+    color: white;
+    font-size: 14px;
+    margin-bottom: 10px;
+}
+
+#mobile-camera {
+    position: fixed;
+    top: 10px;
+    left: 10px;
+    width: 200px;
+    height: 150px;
+    border: 2px solid #4ecdc4;
+    border-radius: 8px;
+    z-index: 100;
+}
+
+#mobile-camera.active {
+    display: block !important;
+}
+
+/* Show mobile UI on mobile devices */
+@media (max-width: 768px) {
+    #mobile-hand-ui {
+        display: block;
+    }
+    
+    #debug-panel {
+        right: 240px; /* Move debug panel to avoid overlap */
+    }
+}
