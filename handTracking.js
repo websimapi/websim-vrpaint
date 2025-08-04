@@ -45,72 +45,194 @@ export class HandTracking {
                 mobileUI.style.display = 'block';
             }
             
-            // Initialize MediaPipe Hands
+            // Update status
+            const statusEl = document.getElementById('hand-tracking-status');
+            if (statusEl) {
+                statusEl.textContent = 'Loading MediaPipe...';
+            }
+            
+            // Check if MediaPipe is available
+            if (!window.Hands) {
+                throw new Error('MediaPipe Hands not loaded. Check internet connection.');
+            }
+            
+            // Initialize MediaPipe Hands with better error handling
             this.hands = new window.Hands({
                 locateFile: (file) => {
+                    console.log('MediaPipe requesting file:', file);
                     return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
                 }
             });
             
+            // Set options with more permissive settings
             this.hands.setOptions({
                 maxNumHands: 2,
-                modelComplexity: 1,
-                minDetectionConfidence: 0.5,
-                minTrackingConfidence: 0.5
+                modelComplexity: 0, // Reduced for mobile performance
+                minDetectionConfidence: 0.3, // More permissive
+                minTrackingConfidence: 0.3 // More permissive
             });
             
+            // Set up results handler
             this.hands.onResults((results) => {
                 this.processMobileHandResults(results);
             });
             
-            // Set up camera
+            console.log('MediaPipe Hands initialized successfully');
+            
+            // Set up camera with better error handling
             await this.setupMobileCamera();
             
             // Set up UI controls
             this.setupMobileUI();
             
-            console.log('Mobile hand tracking initialized successfully');
+            console.log('Mobile hand tracking initialization complete');
             
         } catch (error) {
             console.error('Failed to initialize mobile hand tracking:', error);
             const statusEl = document.getElementById('hand-tracking-status');
             if (statusEl) {
-                statusEl.textContent = 'Hand tracking failed to initialize';
+                statusEl.textContent = `Init failed: ${error.message}`;
             }
+            
+            // Try a simpler approach
+            this.initializeSimpleCameraTracking();
+        }
+    }
+
+    async initializeSimpleCameraTracking() {
+        console.log('Attempting simple camera tracking as fallback...');
+        const statusEl = document.getElementById('hand-tracking-status');
+        if (statusEl) {
+            statusEl.textContent = 'Trying simple camera access...';
+        }
+        
+        try {
+            // Simple camera access test
+            const stream = await navigator.mediaDevices.getUserMedia({ 
+                video: { 
+                    facingMode: 'user',
+                    width: { ideal: 320 },
+                    height: { ideal: 240 }
+                }
+            });
+            
+            const videoElement = document.getElementById('mobile-camera');
+            if (videoElement) {
+                videoElement.srcObject = stream;
+                videoElement.style.display = 'block';
+                await videoElement.play();
+                
+                if (statusEl) {
+                    statusEl.textContent = 'Camera active - MediaPipe unavailable';
+                }
+                
+                // Set up basic camera controls
+                this.setupSimpleCameraUI(stream);
+            }
+            
+        } catch (error) {
+            console.error('Simple camera access failed:', error);
+            if (statusEl) {
+                statusEl.textContent = `Camera failed: ${error.message}`;
+            }
+        }
+    }
+
+    setupSimpleCameraUI(stream) {
+        const toggleButton = document.getElementById('toggle-camera');
+        if (toggleButton) {
+            toggleButton.textContent = 'Camera Active (MediaPipe Failed)';
+            toggleButton.onclick = () => {
+                const videoElement = document.getElementById('mobile-camera');
+                if (videoElement && stream) {
+                    if (videoElement.style.display === 'none') {
+                        videoElement.style.display = 'block';
+                        videoElement.play();
+                        toggleButton.textContent = 'Hide Camera';
+                    } else {
+                        videoElement.style.display = 'none';
+                        videoElement.pause();
+                        toggleButton.textContent = 'Show Camera';
+                    }
+                }
+            };
         }
     }
 
     async setupMobileCamera() {
         try {
-            const videoElement = document.getElementById('mobile-camera');
-            
-            // Request camera permissions explicitly
-            const stream = await navigator.mediaDevices.getUserMedia({ 
-                video: { 
-                    facingMode: 'user',
-                    width: { ideal: 640 },
-                    height: { ideal: 480 }
-                }
-            });
-            
-            this.camera = new window.Camera(videoElement, {
-                onFrame: async () => {
-                    if (this.cameraActive && this.hands) {
-                        try {
-                            await this.hands.send({ image: videoElement });
-                        } catch (error) {
-                            console.error('Error sending frame to MediaPipe:', error);
-                        }
-                    }
-                },
-                width: 640,
-                height: 480
-            });
-            
-            // Update status
+            console.log('Setting up mobile camera...');
             const statusEl = document.getElementById('hand-tracking-status');
             if (statusEl) {
-                statusEl.textContent = 'Camera ready - Click toggle to start';
+                statusEl.textContent = 'Requesting camera access...';
+            }
+            
+            const videoElement = document.getElementById('mobile-camera');
+            if (!videoElement) {
+                throw new Error('Video element not found');
+            }
+            
+            // Request camera permissions with better constraints
+            const constraints = {
+                video: {
+                    facingMode: 'user',
+                    width: { min: 320, ideal: 640, max: 1280 },
+                    height: { min: 240, ideal: 480, max: 720 },
+                    frameRate: { ideal: 30 }
+                }
+            };
+            
+            console.log('Requesting camera with constraints:', constraints);
+            const stream = await navigator.mediaDevices.getUserMedia(constraints);
+            console.log('Camera stream obtained:', stream.getTracks().map(t => ({ kind: t.kind, label: t.label, enabled: t.enabled }))));
+            
+            // Set up video element
+            videoElement.srcObject = stream;
+            
+            // Wait for video to be ready
+            await new Promise((resolve, reject) => {
+                videoElement.onloadedmetadata = () => {
+                    console.log('Video metadata loaded:', {
+                        width: videoElement.videoWidth,
+                        height: videoElement.videoHeight,
+                        duration: videoElement.duration
+                    });
+                    resolve();
+                };
+                videoElement.onerror = (error) => {
+                    console.error('Video element error:', error);
+                    reject(error);
+                };
+                
+                // Timeout after 10 seconds
+                setTimeout(() => reject(new Error('Video load timeout')), 10000);
+            });
+            
+            // Set up Camera utility if available
+            if (window.Camera) {
+                console.log('Using MediaPipe Camera utility');
+                this.camera = new window.Camera(videoElement, {
+                    onFrame: async () => {
+                        if (this.cameraActive && this.hands && videoElement.readyState === 4) {
+                            try {
+                                console.log('Sending frame to MediaPipe...');
+                                await this.hands.send({ image: videoElement });
+                            } catch (error) {
+                                console.error('Error sending frame to MediaPipe:', error);
+                            }
+                        }
+                    },
+                    width: 640,
+                    height: 480
+                });
+            } else {
+                console.log('MediaPipe Camera utility not available, using manual processing');
+                this.setupManualFrameProcessing(videoElement);
+            }
+            
+            // Update status
+            if (statusEl) {
+                statusEl.textContent = 'Camera ready - Click toggle to start tracking';
             }
             
             console.log('Mobile camera setup successful');
@@ -122,63 +244,45 @@ export class HandTracking {
                 statusEl.textContent = `Camera error: ${error.message}`;
             }
             
-            // Try alternative camera setup
-            this.setupFallbackCamera();
+            // Don't try fallback, just report the specific error
+            throw error;
         }
     }
 
-    async setupFallbackCamera() {
-        try {
-            console.log('Attempting fallback camera setup...');
-            const videoElement = document.getElementById('mobile-camera');
-            
-            // Direct video stream setup as fallback
-            const stream = await navigator.mediaDevices.getUserMedia({ 
-                video: { facingMode: 'user' }
+    setupManualFrameProcessing(videoElement) {
+        console.log('Setting up manual frame processing...');
+        
+        this.camera = {
+            start: async () => {
+                console.log('Starting manual camera processing...');
+                this.cameraActive = true;
+                await videoElement.play();
+                this.processFramesManually(videoElement);
+            },
+            stop: () => {
+                console.log('Stopping manual camera processing...');
+                this.cameraActive = false;
+                videoElement.pause();
+                if (videoElement.srcObject) {
+                    videoElement.srcObject.getTracks().forEach(track => track.stop());
+                }
+            }
+        };
+    }
+
+    processFramesManually(videoElement) {
+        if (!this.cameraActive || !this.hands) {
+            return;
+        }
+        
+        if (videoElement.readyState === 4) {
+            this.hands.send({ image: videoElement }).catch(error => {
+                console.error('Manual frame processing error:', error);
             });
-            
-            videoElement.srcObject = stream;
-            
-            // Manual frame processing
-            const processFrame = async () => {
-                if (this.cameraActive && this.hands && videoElement.readyState === 4) {
-                    try {
-                        await this.hands.send({ image: videoElement });
-                    } catch (error) {
-                        console.error('Error in fallback frame processing:', error);
-                    }
-                }
-                if (this.cameraActive) {
-                    requestAnimationFrame(processFrame);
-                }
-            };
-            
-            this.camera = {
-                start: async () => {
-                    this.cameraActive = true;
-                    await videoElement.play();
-                    processFrame();
-                },
-                stop: () => {
-                    this.cameraActive = false;
-                    videoElement.pause();
-                    if (stream) {
-                        stream.getTracks().forEach(track => track.stop());
-                    }
-                }
-            };
-            
-            const statusEl = document.getElementById('hand-tracking-status');
-            if (statusEl) {
-                statusEl.textContent = 'Fallback camera ready - Click toggle to start';
-            }
-            
-        } catch (error) {
-            console.error('Fallback camera setup also failed:', error);
-            const statusEl = document.getElementById('hand-tracking-status');
-            if (statusEl) {
-                statusEl.textContent = 'Camera access denied or unavailable';
-            }
+        }
+        
+        if (this.cameraActive) {
+            requestAnimationFrame(() => this.processFramesManually(videoElement));
         }
     }
 
@@ -189,28 +293,57 @@ export class HandTracking {
         
         if (toggleButton) {
             toggleButton.addEventListener('click', async () => {
+                console.log('Toggle camera button clicked, current state:', this.cameraActive);
+                
                 if (!this.cameraActive) {
                     try {
+                        if (statusEl) {
+                            statusEl.textContent = 'Starting camera...';
+                        }
+                        
                         await this.camera.start();
                         this.cameraActive = true;
                         toggleButton.textContent = 'Stop Camera';
-                        videoElement.classList.add('active');
-                        if (statusEl) {
-                            statusEl.textContent = 'Hand tracking active';
+                        
+                        if (videoElement) {
+                            videoElement.style.display = 'block';
+                            videoElement.classList.add('active');
                         }
+                        
+                        if (statusEl) {
+                            statusEl.textContent = 'Hand tracking active - Show hands to camera';
+                        }
+                        
+                        console.log('Camera started successfully');
+                        
                     } catch (error) {
                         console.error('Failed to start camera:', error);
                         if (statusEl) {
-                            statusEl.textContent = 'Failed to start camera';
+                            statusEl.textContent = `Start failed: ${error.message}`;
                         }
                     }
                 } else {
-                    this.camera.stop();
-                    this.cameraActive = false;
-                    toggleButton.textContent = 'Start Camera';
-                    videoElement.classList.remove('active');
-                    if (statusEl) {
-                        statusEl.textContent = 'Hand tracking stopped';
+                    try {
+                        this.camera.stop();
+                        this.cameraActive = false;
+                        toggleButton.textContent = 'Start Camera';
+                        
+                        if (videoElement) {
+                            videoElement.style.display = 'none';
+                            videoElement.classList.remove('active');
+                        }
+                        
+                        if (statusEl) {
+                            statusEl.textContent = 'Hand tracking stopped';
+                        }
+                        
+                        console.log('Camera stopped successfully');
+                        
+                    } catch (error) {
+                        console.error('Failed to stop camera:', error);
+                        if (statusEl) {
+                            statusEl.textContent = `Stop failed: ${error.message}`;
+                        }
                     }
                 }
             });

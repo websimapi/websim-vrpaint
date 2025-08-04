@@ -82,14 +82,17 @@
         </div>
     </div>
 
-    <!-- Mobile hand tracking video element (hidden) -->
-    <video id="mobile-camera" style="display: none;" autoplay muted playsinline></video>
+    <!-- Mobile hand tracking video element (always visible for debugging) -->
+    <video id="mobile-camera" autoplay muted playsinline></video>
     <canvas id="hand-tracking-canvas" style="display: none;"></canvas>
     
-    <!-- Mobile hand tracking UI -->
+    <!-- Mobile hand tracking UI with better positioning -->
     <div id="mobile-hand-ui" style="display: none;">
-        <div id="hand-tracking-status">Initializing camera...</div>
-        <button id="toggle-camera" style="margin-top: 10px; padding: 10px 15px; background: #4ecdc4; border: none; border-radius: 5px; color: white; cursor: pointer;">Toggle Camera</button>
+        <div id="hand-tracking-status">Checking device compatibility...</div>
+        <button id="toggle-camera" style="margin-top: 10px; padding: 10px 15px; background: #4ecdc4; border: none; border-radius: 5px; color: white; cursor: pointer;">Initialize Camera</button>
+        <div style="margin-top: 10px; font-size: 12px; opacity: 0.8;">
+            Point camera at your hands and make pinch gestures to interact
+        </div>
     </div>
 
     <script type="module" src="main.js"></script>
