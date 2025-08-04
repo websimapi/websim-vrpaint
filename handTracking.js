@@ -12,16 +12,63 @@ export class HandTracking {
         this.handJointData = new Map(); // Store joint positions for each hand
         this.lastHandUpdate = new Map(); // Per-hand update tracking instead of global
         this.handUpdateInterval = 16; // Update every 16ms (~60fps, was 30ms)
+        
+        // Input source tracking
+        this.lastHandSourceCheck = 0;
+        this.handSourceCheckInterval = 2000; // Check every 2 seconds
     }
 
     update(frame, xr, interactiveObjects) {
         const session = xr.getSession();
         if (!session) return;
 
+        const timestamp = Date.now();
+        
+        // Periodically check for hand tracking availability
+        if (timestamp - this.lastHandSourceCheck > this.handSourceCheckInterval) {
+            this.checkHandTrackingAvailability(session, timestamp);
+            this.lastHandSourceCheck = timestamp;
+        }
+
+        // Only proceed if we have input sources
+        if (!session.inputSources || session.inputSources.length === 0) {
+            return;
+        }
+
+        let handSourcesFound = 0;
         for (const inputSource of session.inputSources) {
             if (inputSource.hand) {
-                this.processHandInput(inputSource, frame, xr, interactiveObjects);
+                handSourcesFound++;
+                try {
+                    this.processHandInput(inputSource, frame, xr, interactiveObjects);
+                } catch (error) {
+                    console.error(`[${timestamp}] Error processing hand input for ${inputSource.handedness}:`, error);
+                }
             }
+        }
+        
+        // Log if no hand sources are found periodically
+        if (handSourcesFound === 0 && timestamp % 5000 < 50) {
+            console.log(`[${timestamp}] No hand tracking sources available`);
+        }
+    }
+
+    checkHandTrackingAvailability(session, timestamp) {
+        const handSources = Array.from(session.inputSources).filter(source => source.hand);
+        const controllerSources = Array.from(session.inputSources).filter(source => source.gamepad);
+        
+        console.log(`[${timestamp}] Hand tracking availability check:`, {
+            totalInputSources: session.inputSources.length,
+            handSources: handSources.length,
+            controllerSources: controllerSources.length,
+            handDetails: handSources.map(source => ({
+                handedness: source.handedness,
+                targetRayMode: source.targetRayMode
+            }))
+        });
+        
+        if (handSources.length === 0 && controllerSources.length === 0) {
+            console.log(`[${timestamp}] WARNING: No input sources available. This may indicate a permission or initialization issue.`);
         }
     }
 

@@ -7,6 +7,8 @@ export class VRControllerManager {
     constructor(controllers) {
         this.controllers = controllers;
         this.debugRawInput = true;
+        this.inputSourceCheckInterval = 1000; // Check every second
+        this.lastInputSourceCheck = 0;
         
         // Initialize sub-modules
         this.buttonHandler = new ButtonHandler();
@@ -17,18 +19,28 @@ export class VRControllerManager {
     update(frame, xr) {
         const session = xr.getSession();
         if (!session) {
-            console.log('[VRControllerManager] No XR session available');
             return;
         }
 
         const timestamp = Date.now();
+        
+        // Periodically check for new input sources
+        if (timestamp - this.lastInputSourceCheck > this.inputSourceCheckInterval) {
+            this.checkForNewInputSources(session, timestamp);
+            this.lastInputSourceCheck = timestamp;
+        }
+
+        // Only proceed if we have input sources
+        if (!session.inputSources || session.inputSources.length === 0) {
+            return;
+        }
         
         // Log all input sources for debugging
         if (this.debugRawInput && timestamp % 1000 < 50) {
             this.logInputSourcesDebug(session.inputSources, timestamp);
         }
 
-        // Update gamepad states
+        // Update gamepad states with error handling
         try {
             for (const inputSource of session.inputSources) {
                 if (inputSource.gamepad) {
@@ -36,13 +48,6 @@ export class VRControllerManager {
                         this.updateGamepadState(inputSource, timestamp);
                     } catch (error) {
                         console.error(`[${timestamp}] Error updating gamepad for ${inputSource.handedness}:`, error);
-                    }
-                } else if (inputSource.handedness) {
-                    if (timestamp % 2000 < 50) {
-                        console.log(`[${timestamp}] ${inputSource.handedness} controller has no gamepad:`, {
-                            targetRayMode: inputSource.targetRayMode,
-                            profiles: inputSource.profiles
-                        });
                     }
                 }
             }
@@ -54,6 +59,18 @@ export class VRControllerManager {
         this.controllers.forEach(controller => {
             this.updateControllerVisuals(controller);
         });
+    }
+
+    checkForNewInputSources(session, timestamp) {
+        const inputSourceCount = session.inputSources.length;
+        const controllerCount = Array.from(session.inputSources).filter(source => source.gamepad).length;
+        const handCount = Array.from(session.inputSources).filter(source => source.hand).length;
+        
+        if (inputSourceCount === 0) {
+            console.log(`[${timestamp}] No input sources detected - this may indicate an initialization issue`);
+        } else {
+            console.log(`[${timestamp}] Input sources status: ${inputSourceCount} total, ${controllerCount} controllers, ${handCount} hands`);
+        }
     }
 
     logInputSourcesDebug(inputSources, timestamp) {
