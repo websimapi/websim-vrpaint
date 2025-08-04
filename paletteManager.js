@@ -13,6 +13,78 @@ export class PaletteManager {
         this.lastToggleTouch = new Map();
         this.lastSliderTouch = new Map();
         this.sliderDragStart = new Map();
+        this.sliderPinchActive = new Map(); // Track active slider pinch per hand
+        this.setupSliderEventListeners();
+    }
+
+    setupSliderEventListeners() {
+        // Listen for pinch start events to detect slider interaction
+        document.addEventListener('handPinch', (event) => {
+            this.handleSliderPinchStart(event.detail.handedness, event.detail.position);
+        });
+
+        // Listen for pinch end events to stop slider interaction
+        document.addEventListener('handPinchEnd', (event) => {
+            this.handleSliderPinchEnd(event.detail.handedness);
+        });
+    }
+
+    handleSliderPinchStart(handedness, pinchPosition) {
+        if (!this.localPaletteObject) return;
+
+        // Check if pinch is near the slider area
+        const sliderHandle = this.findSliderHandle();
+        const sliderTrack = this.findSliderTrack();
+        
+        if (sliderHandle && sliderTrack) {
+            const handleWorldPos = new THREE.Vector3();
+            sliderHandle.getWorldPosition(handleWorldPos);
+            
+            const trackWorldPos = new THREE.Vector3();
+            sliderTrack.getWorldPosition(trackWorldPos);
+            
+            // Check if pinch is near either the handle or track (larger detection area)
+            const distanceToHandle = pinchPosition.distanceTo(handleWorldPos);
+            const distanceToTrack = pinchPosition.distanceTo(trackWorldPos);
+            
+            if (distanceToHandle < 0.06 || distanceToTrack < 0.04) {
+                console.log(`${handedness} started pinching slider`);
+                this.sliderPinchActive.set(handedness, {
+                    active: true,
+                    startPosition: pinchPosition.clone(),
+                    startSliderPosition: this.getBrushSizeSliderPosition()
+                });
+            }
+        }
+    }
+
+    handleSliderPinchEnd(handedness) {
+        if (this.sliderPinchActive.has(handedness)) {
+            console.log(`${handedness} stopped pinching slider`);
+            this.sliderPinchActive.delete(handedness);
+        }
+    }
+
+    findSliderHandle() {
+        if (!this.localPaletteObject) return null;
+        let handle = null;
+        this.localPaletteObject.traverse(child => {
+            if (child.userData.type === 'sliderHandle') {
+                handle = child;
+            }
+        });
+        return handle;
+    }
+
+    findSliderTrack() {
+        if (!this.localPaletteObject) return null;
+        let track = null;
+        this.localPaletteObject.traverse(child => {
+            if (child.userData.type === 'sliderTrack') {
+                track = child;
+            }
+        });
+        return track;
     }
 
     createPaintPalette(clientId, username, isLocalPlayer) {
@@ -237,6 +309,13 @@ export class PaletteManager {
     checkFingerTouchColorSelection(handedness, fingerTipPosition, allPalettes) {
         const touchThreshold = 0.02; // Distance threshold for touch detection
         
+        // First check if we're actively pinching the slider
+        const sliderPinch = this.sliderPinchActive.get(handedness);
+        if (sliderPinch && sliderPinch.active) {
+            this.updateSliderFromPinch(handedness, fingerTipPosition, sliderPinch);
+            return; // Don't process other interactions while pinching slider
+        }
+        
         allPalettes.forEach(palette => {
             if (!palette) return;
 
@@ -284,55 +363,32 @@ export class PaletteManager {
                                 this.lastToggleTouch.set(touchKey, now);
                             }
                         }
-                    } else if (item.userData.type === 'sliderHandle' || item.userData.type === 'sliderTrack') {
-                        this.handleSliderInteraction(handedness, fingerTipPosition, item);
                     }
                 });
             }
         });
     }
 
+    updateSliderFromPinch(handedness, currentPinchPosition, sliderPinch) {
+        // Calculate the change in X position since pinch started
+        const deltaX = currentPinchPosition.x - sliderPinch.startPosition.x;
+        
+        // Scale the movement to be more responsive (multiply by 2 for more sensitivity)
+        const scaledDelta = deltaX * 2;
+        
+        // Calculate new slider position
+        const newSliderPosition = sliderPinch.startSliderPosition + scaledDelta;
+        
+        // Update brush size from the new position
+        this.setBrushSizeFromSliderPosition(newSliderPosition);
+        
+        console.log(`Slider pinch update: deltaX=${deltaX.toFixed(3)}, newPos=${newSliderPosition.toFixed(3)}, brushSize=${this.brushSize.toFixed(4)}`);
+    }
+
     handleSliderInteraction(handedness, fingerTipPosition, sliderItem) {
-        const worldPos = new THREE.Vector3();
-        sliderItem.getWorldPosition(worldPos);
-        
-        const distance = fingerTipPosition.distanceTo(worldPos);
-        const touchKey = `${handedness}_slider`;
-        
-        // Increased touch area for easier interaction
-        if (distance < 0.04) { // Increased from 0.025 to 0.04 for larger touch area
-            const now = Date.now();
-            const lastTouchTime = this.lastSliderTouch.get(touchKey) || 0;
-            
-            // Check if this is the start of a new drag
-            if (!this.sliderDragStart.has(touchKey)) {
-                if (now - lastTouchTime > 50) { // Reduced cooldown for more responsive interaction
-                    console.log(`${handedness} started dragging brush size slider`);
-                    this.sliderDragStart.set(touchKey, {
-                        startTime: now,
-                        startPosition: fingerTipPosition.clone()
-                    });
-                    this.lastSliderTouch.set(touchKey, now);
-                }
-            } else {
-                // Continue dragging - update brush size based on X position relative to palette
-                const dragData = this.sliderDragStart.get(touchKey);
-                if (dragData && this.localPaletteObject) {
-                    // Get relative X position on the slider
-                    const palettePosition = this.localPaletteObject.position;
-                    const relativeX = fingerTipPosition.x - palettePosition.x;
-                    
-                    // Constrain to slider range and update brush size
-                    this.setBrushSizeFromSliderPosition(relativeX);
-                }
-            }
-        } else {
-            // Finger moved away, end drag
-            if (this.sliderDragStart.has(touchKey)) {
-                console.log(`${handedness} finished dragging brush size slider`);
-                this.sliderDragStart.delete(touchKey);
-            }
-        }
+        // This method is now deprecated in favor of pinch-based interaction
+        // Keeping it for backward compatibility but it won't be called during pinch
+        return;
     }
 
     checkColorSwatchTap(palette, position) {
