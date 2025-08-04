@@ -206,15 +206,18 @@ canvas {
     position: fixed;
     top: 10px;
     left: 10px;
-    width: 200px;
-    height: 150px;
+    width: 240px;
+    height: 180px;
     border: 2px solid #4ecdc4;
     border-radius: 8px;
     z-index: 100;
+    background: black;
 }
 
 #mobile-camera.active {
     display: block !important;
+    border-color: #ff6b6b;
+    box-shadow: 0 0 10px rgba(255, 107, 107, 0.5);
 }
 
 /* Show mobile UI on mobile devices */

@@ -84,10 +84,23 @@ export class HandTracking {
         try {
             const videoElement = document.getElementById('mobile-camera');
             
+            // Request camera permissions explicitly
+            const stream = await navigator.mediaDevices.getUserMedia({ 
+                video: { 
+                    facingMode: 'user',
+                    width: { ideal: 640 },
+                    height: { ideal: 480 }
+                }
+            });
+            
             this.camera = new window.Camera(videoElement, {
                 onFrame: async () => {
                     if (this.cameraActive && this.hands) {
-                        await this.hands.send({ image: videoElement });
+                        try {
+                            await this.hands.send({ image: videoElement });
+                        } catch (error) {
+                            console.error('Error sending frame to MediaPipe:', error);
+                        }
                     }
                 },
                 width: 640,
@@ -100,11 +113,71 @@ export class HandTracking {
                 statusEl.textContent = 'Camera ready - Click toggle to start';
             }
             
+            console.log('Mobile camera setup successful');
+            
         } catch (error) {
             console.error('Failed to setup mobile camera:', error);
             const statusEl = document.getElementById('hand-tracking-status');
             if (statusEl) {
-                statusEl.textContent = 'Camera access denied';
+                statusEl.textContent = `Camera error: ${error.message}`;
+            }
+            
+            // Try alternative camera setup
+            this.setupFallbackCamera();
+        }
+    }
+
+    async setupFallbackCamera() {
+        try {
+            console.log('Attempting fallback camera setup...');
+            const videoElement = document.getElementById('mobile-camera');
+            
+            // Direct video stream setup as fallback
+            const stream = await navigator.mediaDevices.getUserMedia({ 
+                video: { facingMode: 'user' }
+            });
+            
+            videoElement.srcObject = stream;
+            
+            // Manual frame processing
+            const processFrame = async () => {
+                if (this.cameraActive && this.hands && videoElement.readyState === 4) {
+                    try {
+                        await this.hands.send({ image: videoElement });
+                    } catch (error) {
+                        console.error('Error in fallback frame processing:', error);
+                    }
+                }
+                if (this.cameraActive) {
+                    requestAnimationFrame(processFrame);
+                }
+            };
+            
+            this.camera = {
+                start: async () => {
+                    this.cameraActive = true;
+                    await videoElement.play();
+                    processFrame();
+                },
+                stop: () => {
+                    this.cameraActive = false;
+                    videoElement.pause();
+                    if (stream) {
+                        stream.getTracks().forEach(track => track.stop());
+                    }
+                }
+            };
+            
+            const statusEl = document.getElementById('hand-tracking-status');
+            if (statusEl) {
+                statusEl.textContent = 'Fallback camera ready - Click toggle to start';
+            }
+            
+        } catch (error) {
+            console.error('Fallback camera setup also failed:', error);
+            const statusEl = document.getElementById('hand-tracking-status');
+            if (statusEl) {
+                statusEl.textContent = 'Camera access denied or unavailable';
             }
         }
     }
@@ -184,21 +257,21 @@ export class HandTracking {
             7: 'index-finger-phalanx-intermediate',
             8: 'index-finger-phalanx-distal',
             9: 'index-finger-tip',
-            13: 'middle-finger-metacarpal',
-            14: 'middle-finger-phalanx-proximal',
-            15: 'middle-finger-phalanx-intermediate',
-            16: 'middle-finger-phalanx-distal',
-            17: 'middle-finger-tip',
-            17: 'ring-finger-metacarpal',
-            18: 'ring-finger-phalanx-proximal',
-            19: 'ring-finger-phalanx-intermediate',
-            20: 'ring-finger-phalanx-distal',
-            21: 'ring-finger-tip',
-            21: 'pinky-finger-metacarpal',
-            22: 'pinky-finger-phalanx-proximal',
-            23: 'pinky-finger-phalanx-intermediate',
-            24: 'pinky-finger-phalanx-distal',
-            25: 'pinky-finger-tip'
+            10: 'middle-finger-metacarpal',
+            11: 'middle-finger-phalanx-proximal',
+            12: 'middle-finger-phalanx-intermediate',
+            13: 'middle-finger-phalanx-distal',
+            14: 'middle-finger-tip',
+            15: 'ring-finger-metacarpal',
+            16: 'ring-finger-phalanx-proximal',
+            17: 'ring-finger-phalanx-intermediate',
+            18: 'ring-finger-phalanx-distal',
+            19: 'ring-finger-tip',
+            20: 'pinky-finger-metacarpal',
+            21: 'pinky-finger-phalanx-proximal',
+            22: 'pinky-finger-phalanx-intermediate',
+            23: 'pinky-finger-phalanx-distal',
+            24: 'pinky-finger-tip'
         };
         
         landmarks.forEach((landmark, index) => {
@@ -206,15 +279,15 @@ export class HandTracking {
             if (jointName) {
                 // Convert normalized coordinates to world space
                 // MediaPipe gives normalized coordinates (0-1), we need to convert to 3D space
-                const worldX = (landmark.x - 0.5) * 2; // Convert to -1 to 1 range
-                const worldY = (0.5 - landmark.y) * 2; // Flip Y and convert to -1 to 1 range
-                const worldZ = (landmark.z || 0) * 2; // Scale Z appropriately
+                const worldX = (landmark.x - 0.5) * 4; // Increase scale for better visibility
+                const worldY = (0.5 - landmark.y) * 3 + 1.6; // Flip Y, scale, and position at eye level
+                const worldZ = (landmark.z || 0) * -2 - 1; // Move in front of user
                 
                 jointData[jointName] = {
                     position: {
                         x: worldX,
-                        y: worldY + 1.5, // Offset to be in front of camera
-                        z: worldZ - 2 // Move in front of camera
+                        y: worldY,
+                        z: worldZ
                     },
                     rotation: {
                         x: 0,
@@ -242,13 +315,13 @@ export class HandTracking {
             const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
             
             const wasPinching = this.pinchStates.get(handedness) || false;
-            const isPinching = distance < 0.05; // Adjust threshold for mobile
+            const isPinching = distance < 0.08; // Adjusted threshold for mobile
             
-            // Calculate pinch position in world space
+            // Calculate pinch position in world space (consistent with conversion)
             const pinchPosition = new THREE.Vector3(
-                ((thumbTip.x + indexTip.x) / 2 - 0.5) * 2,
-                (0.5 - (thumbTip.y + indexTip.y) / 2) * 2 + 1.5,
-                ((thumbTip.z || 0) + (indexTip.z || 0)) / 2 * 2 - 2
+                ((thumbTip.x + indexTip.x) / 2 - 0.5) * 4,
+                (0.5 - (thumbTip.y + indexTip.y) / 2) * 3 + 1.6,
+                ((thumbTip.z || 0) + (indexTip.z || 0)) / 2 * -2 - 1
             );
             
             if (isPinching && !wasPinching) {
@@ -256,13 +329,13 @@ export class HandTracking {
                 this.pinchStartTime.set(handedness, timestamp);
                 this.lastPinchPositions.set(handedness, pinchPosition.clone());
                 
-                console.log(`Mobile ${handedness} hand pinch started`);
+                console.log(`Mobile ${handedness} hand pinch started at position:`, pinchPosition);
                 
                 document.dispatchEvent(new CustomEvent('handPinch', {
                     detail: { 
                         handedness, 
                         position: pinchPosition.clone(),
-                        strength: Math.max(0, 1 - (distance / 0.05)),
+                        strength: Math.max(0, 1 - (distance / 0.08)),
                         timestamp: timestamp
                     }
                 }));
@@ -302,12 +375,13 @@ export class HandTracking {
         
         const validJointCount = Object.keys(jointData).length;
         
-        if (validJointCount >= 2) {
-            console.log(`[MOBILE HAND TRACKING] Broadcasting ${handedness} hand data: ${validJointCount} joints`);
+        if (validJointCount >= 5) { // Require more joints for mobile to ensure quality
+            console.log(`[MOBILE HAND TRACKING] Broadcasting ${handedness} hand data: ${validJointCount} joints to scene`);
             
             // Store locally for visualization
             this.handJointData.set(handedness, jointData);
             
+            // Broadcast to multiplayer
             document.dispatchEvent(new CustomEvent('handTrackingData', {
                 detail: {
                     handedness,
@@ -319,6 +393,14 @@ export class HandTracking {
             }));
             
             this.lastHandUpdate.set(handedness, timestamp);
+            
+            // Update status to show active tracking
+            const statusEl = document.getElementById('hand-tracking-status');
+            if (statusEl) {
+                statusEl.textContent = `Tracking ${validJointCount} joints on ${handedness} hand`;
+            }
+        } else {
+            console.log(`[MOBILE HAND TRACKING] Insufficient joints for ${handedness}: ${validJointCount}/5 minimum`);
         }
     }
 
