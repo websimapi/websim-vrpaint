@@ -100,14 +100,19 @@ export class InteractionManager {
     }
 
     isNearSliderArea(position, paletteObject) {
-        // Check if the grab position is near the slider area of the palette
+        // Check if the grab position is near the slider area of the palette - more precise
         let sliderFound = false;
         paletteObject.traverse(child => {
             if (child.userData.isSlider) {
                 const worldPos = new THREE.Vector3();
                 child.getWorldPosition(worldPos);
                 const distance = position.distanceTo(worldPos);
-                if (distance < 0.15) { // Large detection area around slider
+                // More precise detection that matches actual slider geometry
+                if (child.userData.type === 'sliderHandle' && distance < 0.06) {
+                    sliderFound = true;
+                } else if (child.userData.type === 'sliderTrack' && distance < 0.04) {
+                    sliderFound = true;
+                } else if (child.userData.type === 'sliderCollision' && distance < 0.03) {
                     sliderFound = true;
                 }
             }
@@ -222,8 +227,8 @@ export class InteractionManager {
 
     distanceToGrabbable(point, object) {
         if (object.userData.type === 'palette' && object.userData.size) {
-            const halfSize = object.userData.size.clone().multiplyScalar(0.5);
-            const box = new THREE.Box3().setFromCenterAndSize(object.position, object.userData.size);
+            // More precise palette grabbing - use actual bounding box
+            const box = new THREE.Box3().setFromObject(object);
             return box.distanceToPoint(point);
         }
         // Default to center distance for other objects

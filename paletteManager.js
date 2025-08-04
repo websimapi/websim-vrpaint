@@ -32,7 +32,7 @@ export class PaletteManager {
     handleSliderPinchStart(handedness, pinchPosition) {
         if (!this.localPaletteObject) return;
 
-        // Check if pinch is near the slider area
+        // Check if pinch is near the slider area - more precise detection
         const sliderHandle = this.findSliderHandle();
         const sliderTrack = this.findSliderTrack();
         
@@ -43,11 +43,11 @@ export class PaletteManager {
             const trackWorldPos = new THREE.Vector3();
             sliderTrack.getWorldPosition(trackWorldPos);
             
-            // Increased detection area significantly for easier interaction
+            // More precise detection areas that match actual geometry
             const distanceToHandle = pinchPosition.distanceTo(handleWorldPos);
             const distanceToTrack = pinchPosition.distanceTo(trackWorldPos);
             
-            if (distanceToHandle < 0.12 || distanceToTrack < 0.08) { // Much larger detection areas
+            if (distanceToHandle < 0.06 || distanceToTrack < 0.04) { // Much smaller, more precise detection
                 console.log(`${handedness} started pinching slider`);
                 this.sliderPinchActive.set(handedness, {
                     active: true,
@@ -222,16 +222,16 @@ export class PaletteManager {
         };
         parentGroup.add(sliderTrack);
 
-        // Slider handle - made much larger and more prominent
-        const sliderHandleGeometry = new THREE.ConeGeometry(0.025, 0.04, 8); // Much larger
+        // Slider handle - reduced height to not stick out as much
+        const sliderHandleGeometry = new THREE.ConeGeometry(0.02, 0.025, 8); // Smaller and less prominent
         const sliderHandleMaterial = new THREE.MeshBasicMaterial({ color: 0x4ecdc4 });
         const sliderHandle = new THREE.Mesh(sliderHandleGeometry, sliderHandleMaterial);
         sliderHandle.rotation.x = -Math.PI / 2;
         sliderHandle.rotation.z = Math.PI / 2;
         
-        // Position handle based on current brush size and make it stick out significantly more
+        // Position handle based on current brush size - much closer to palette surface
         const sliderPosition = this.getBrushSizeSliderPosition();
-        sliderHandle.position.set(sliderPosition, 0.035, 0.1); // Much higher to stick out more
+        sliderHandle.position.set(sliderPosition, 0.02, 0.1); // Much lower height
         sliderHandle.userData = { 
             type: 'sliderHandle', 
             interactable: true,
@@ -240,15 +240,15 @@ export class PaletteManager {
         };
         parentGroup.add(sliderHandle);
 
-        // Add invisible larger collision area around slider for easier detection
-        const sliderCollisionGeometry = new THREE.BoxGeometry(0.28, 0.06, 0.04);
+        // Smaller, more precise collision area around slider
+        const sliderCollisionGeometry = new THREE.BoxGeometry(0.26, 0.025, 0.02); // Much smaller collision area
         const sliderCollisionMaterial = new THREE.MeshBasicMaterial({ 
             color: 0xff0000, 
             transparent: true, 
             opacity: 0.0 // Invisible but still detectable
         });
         const sliderCollision = new THREE.Mesh(sliderCollisionGeometry, sliderCollisionMaterial);
-        sliderCollision.position.set(0, 0.03, 0.1);
+        sliderCollision.position.set(0, 0.018, 0.1); // Closer to actual slider
         sliderCollision.userData = { 
             type: 'sliderCollision', 
             interactable: true,
@@ -289,9 +289,9 @@ export class PaletteManager {
             this.localPaletteObject.traverse(item => {
                 if (item.userData.type === 'sliderHandle') {
                     item.position.x = clampedPosition;
-                    item.position.y = 0.035; // Keep it raised high to stick out more
+                    item.position.y = 0.02; // Keep it at reduced height
                     // Scale the handle to show brush size
-                    const sizeScale = 1.0 + (normalizedPosition * 0.5);
+                    const sizeScale = 1.0 + (normalizedPosition * 0.3); // Reduced scaling
                     item.scale.set(sizeScale, sizeScale, sizeScale);
                 }
             });
