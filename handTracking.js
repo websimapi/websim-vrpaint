@@ -18,18 +18,9 @@ export class HandTracking {
         const session = xr.getSession();
         if (!session) return;
 
-        // More robust handling of input sources that may not be immediately available
-        if (!session.inputSources || session.inputSources.length === 0) {
-            return; // No input sources available yet
-        }
-
         for (const inputSource of session.inputSources) {
             if (inputSource.hand) {
-                try {
-                    this.processHandInput(inputSource, frame, xr, interactiveObjects);
-                } catch (error) {
-                    console.error(`Error processing hand input for ${inputSource.handedness}:`, error);
-                }
+                this.processHandInput(inputSource, frame, xr, interactiveObjects);
             }
         }
     }
@@ -38,32 +29,18 @@ export class HandTracking {
         const hand = inputSource.hand;
         const handedness = inputSource.handedness;
         
-        // More robust joint access with error handling
-        let indexTip, thumbTip, wrist, indexProximal;
-        
-        try {
-            indexTip = hand.get('index-finger-tip');
-            thumbTip = hand.get('thumb-tip');
-            wrist = hand.get('wrist');
-            indexProximal = hand.get('index-finger-phalanx-proximal');
-        } catch (error) {
-            console.error(`Error accessing hand joints for ${handedness}:`, error);
-            return;
-        }
+        // Get joint poses
+        const indexTip = hand.get('index-finger-tip');
+        const thumbTip = hand.get('thumb-tip');
+        const wrist = hand.get('wrist');
+        const indexProximal = hand.get('index-finger-phalanx-proximal');
 
         if (indexTip && thumbTip && wrist) {
             const refSpace = xr.getReferenceSpace();
-            let indexPose, thumbPose, wristPose, indexProximalPose;
-            
-            try {
-                indexPose = frame.getJointPose(indexTip, refSpace);
-                thumbPose = frame.getJointPose(thumbTip, refSpace);
-                wristPose = frame.getJointPose(wrist, refSpace);
-                indexProximalPose = indexProximal ? frame.getJointPose(indexProximal, refSpace) : null;
-            } catch (error) {
-                console.error(`Error getting joint poses for ${handedness}:`, error);
-                return;
-            }
+            const indexPose = frame.getJointPose(indexTip, refSpace);
+            const thumbPose = frame.getJointPose(thumbTip, refSpace);
+            const wristPose = frame.getJointPose(wrist, refSpace);
+            const indexProximalPose = indexProximal ? frame.getJointPose(indexProximal, refSpace) : null;
 
             if (indexPose && thumbPose && wristPose) {
                 this.detectPinchGesture(
@@ -90,13 +67,7 @@ export class HandTracking {
         const lastUpdate = this.lastHandUpdate.get(handedness) || 0;
         if (now - lastUpdate < this.handUpdateInterval) return;
         
-        let refSpace;
-        try {
-            refSpace = xr.getReferenceSpace();
-        } catch (error) {
-            console.error(`Error getting reference space for hand tracking:`, error);
-            return;
-        }
+        const refSpace = xr.getReferenceSpace();
         
         // Expanded joint collection for better hand visualization
         const jointNames = [
@@ -112,30 +83,25 @@ export class HandTracking {
         let validJointCount = 0;
         
         jointNames.forEach(jointName => {
-            try {
-                const joint = hand.get(jointName);
-                if (joint) {
-                    const pose = frame.getJointPose(joint, refSpace);
-                    if (pose) {
-                        jointData[jointName] = {
-                            position: {
-                                x: pose.transform.position.x,
-                                y: pose.transform.position.y,
-                                z: pose.transform.position.z
-                            },
-                            rotation: {
-                                x: pose.transform.orientation.x,
-                                y: pose.transform.orientation.y,
-                                z: pose.transform.orientation.z,
-                                w: pose.transform.orientation.w
-                            }
-                        };
-                        validJointCount++;
-                    }
+            const joint = hand.get(jointName);
+            if (joint) {
+                const pose = frame.getJointPose(joint, refSpace);
+                if (pose) {
+                    jointData[jointName] = {
+                        position: {
+                            x: pose.transform.position.x,
+                            y: pose.transform.position.y,
+                            z: pose.transform.position.z
+                        },
+                        rotation: {
+                            x: pose.transform.orientation.x,
+                            y: pose.transform.orientation.y,
+                            z: pose.transform.orientation.z,
+                            w: pose.transform.orientation.w
+                        }
+                    };
+                    validJointCount++;
                 }
-            } catch (error) {
-                // Silently skip joints that can't be accessed
-                // console.warn(`Could not access joint ${jointName} for ${handedness}:`, error);
             }
         });
         

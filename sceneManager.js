@@ -9,6 +9,8 @@ export class SceneManager {
         this.renderer = null;
         this.controllers = [];
         this.hands = [];
+        this.controllersInitialized = false;
+        this.initializationDelay = null;
 
         window.sceneManager = this;
     }
@@ -68,10 +70,10 @@ export class SceneManager {
         const controllerModelFactory = new XRControllerModelFactory();
         const handModelFactory = new XRHandModelFactory();
 
+        // Pre-create controller objects but don't add models yet
         for (let i = 0; i < 2; i++) {
             // Controller grip
             const controllerGrip = this.renderer.xr.getControllerGrip(i);
-            controllerGrip.add(controllerModelFactory.createControllerModel(controllerGrip));
             this.scene.add(controllerGrip);
 
             // Controller for events
@@ -79,54 +81,128 @@ export class SceneManager {
             this.setupControllerEvents(controller, i, onControllerEvent);
             this.scene.add(controller);
 
-            // Temporarily remove controller rays to eliminate potential artifact source
-            // const geometry = new THREE.BufferGeometry().setFromPoints([
-            //     new THREE.Vector3(0, 0, 0),
-            //     new THREE.Vector3(0, 0, -1)
-            // ]);
-            // const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({
-            //     color: 0x00ff00,
-            //     transparent: false,
-            //     opacity: 1.0,
-            //     depthTest: true,
-            //     depthWrite: true
-            // }));
-            // line.scale.z = 3;
-            // controller.add(line);
-
             this.controllers.push({
                 grip: controllerGrip,
                 controller: controller,
-                line: null, // No line for now
+                line: null,
                 id: i,
-                handedness: null // will be set on 'connected' event
+                handedness: null,
+                modelFactory: controllerModelFactory,
+                initialized: false
             });
 
             // Hand tracking
             const hand = this.renderer.xr.getHand(i);
-            hand.add(handModelFactory.createHandModel(hand));
             this.scene.add(hand);
-            this.hands.push(hand);
+            this.hands.push({ hand, modelFactory: handModelFactory, initialized: false });
         }
-        
-        // Add a small delay to ensure controllers are properly initialized
-        setTimeout(() => {
-            console.log('Controllers setup completed, checking for available controllers...');
-            this.logControllerStatus();
-        }, 1000);
+
+        // Listen for inputsourceschange event to handle Quest 2 controller hibernation
+        this.setupInputSourceChangeListener();
     }
 
-    logControllerStatus() {
-        console.log('Controller status check:', {
-            controllersCount: this.controllers.length,
-            handsCount: this.hands.length,
-            controllers: this.controllers.map(c => ({
-                id: c.id,
-                handedness: c.handedness,
-                hasGrip: !!c.grip,
-                hasController: !!c.controller
-            }))
+    setupInputSourceChangeListener() {
+        // Add listener when XR session starts
+        this.renderer.xr.addEventListener('sessionstart', () => {
+            const session = this.renderer.xr.getSession();
+            if (session) {
+                console.log('[QUEST2 FIX] VR session started, setting up inputsourceschange listener');
+                
+                session.addEventListener('inputsourceschange', (event) => {
+                    console.log('[QUEST2 FIX] inputsourceschange event fired:', {
+                        added: event.added.length,
+                        removed: event.removed.length,
+                        totalInputSources: session.inputSources.length
+                    });
+                    
+                    // Initialize controllers for newly added input sources
+                    event.added.forEach(inputSource => {
+                        this.initializeInputSource(inputSource);
+                    });
+                    
+                    // Handle removed input sources
+                    event.removed.forEach(inputSource => {
+                        console.log('[QUEST2 FIX] Input source removed:', inputSource.handedness);
+                    });
+                });
+
+                // Add a small delay before checking for existing input sources
+                // This helps with Quest 2 controller hibernation issues
+                if (this.initializationDelay) {
+                    clearTimeout(this.initializationDelay);
+                }
+                
+                this.initializationDelay = setTimeout(() => {
+                    console.log('[QUEST2 FIX] Checking for existing input sources after delay');
+                    this.checkAndInitializeExistingInputSources(session);
+                }, 1000); // 1 second delay as recommended
+            }
         });
+    }
+
+    checkAndInitializeExistingInputSources(session) {
+        console.log('[QUEST2 FIX] Checking existing input sources:', session.inputSources.length);
+        
+        for (const inputSource of session.inputSources) {
+            this.initializeInputSource(inputSource);
+        }
+        
+        if (session.inputSources.length === 0) {
+            console.log('[QUEST2 FIX] No input sources found. User may need to press Oculus/Menu button to wake controllers.');
+        }
+    }
+
+    initializeInputSource(inputSource) {
+        console.log('[QUEST2 FIX] Initializing input source:', {
+            handedness: inputSource.handedness,
+            targetRayMode: inputSource.targetRayMode,
+            hasGamepad: !!inputSource.gamepad,
+            hasHand: !!inputSource.hand
+        });
+
+        // Find corresponding controller by checking connected events or by index
+        const controllerIndex = inputSource.handedness === 'left' ? 0 : 1;
+        const controllerData = this.controllers[controllerIndex];
+        
+        if (controllerData && !controllerData.initialized) {
+            // Add controller model if it has gamepad
+            if (inputSource.gamepad) {
+                const controllerModel = controllerData.modelFactory.createControllerModel(controllerData.grip);
+                controllerData.grip.add(controllerModel);
+                controllerData.initialized = true;
+                console.log('[QUEST2 FIX] Controller model added for', inputSource.handedness);
+            }
+            
+            // Set handedness
+            controllerData.handedness = inputSource.handedness;
+        }
+
+        // Initialize hand model if available
+        if (inputSource.hand) {
+            const handData = this.hands[controllerIndex];
+            if (handData && !handData.initialized) {
+                const handModel = handData.modelFactory.createHandModel(handData.hand);
+                handData.hand.add(handModel);
+                handData.initialized = true;
+                console.log('[QUEST2 FIX] Hand model added for', inputSource.handedness);
+            }
+        }
+    }
+
+    // Add method to poll input sources during render loop
+    pollInputSources() {
+        const session = this.renderer.xr.getSession();
+        if (!session) return;
+
+        // Check if we have uninitialized input sources
+        for (const inputSource of session.inputSources) {
+            const controllerIndex = inputSource.handedness === 'left' ? 0 : 1;
+            const controllerData = this.controllers[controllerIndex];
+            
+            if (controllerData && !controllerData.initialized && inputSource.gamepad) {
+                this.initializeInputSource(inputSource);
+            }
+        }
     }
 
     setupControllerEvents(controller, index, onControllerEvent) {

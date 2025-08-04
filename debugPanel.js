@@ -117,6 +117,11 @@ export class DebugPanel {
         this.handStates.left.detected = false;
         this.handStates.right.detected = false;
         
+        // Log input source count for Quest 2 debugging
+        if (timestamp % 5000 < 50) { // Every 5 seconds
+            console.log(`[QUEST2 DEBUG] Input sources available: ${session.inputSources.length}`);
+        }
+        
         // Update controller states with better error handling
         try {
             for (const inputSource of session.inputSources) {

@@ -103,33 +103,6 @@ class VRDemo {
             this.debugPanel.updateSessionStatus('VR Session Active');
             this.multiplayerManager.updateVRMode(true);
             console.log('VR Session Started');
-            
-            // Set up input source change listener for better controller detection
-            const session = renderer.xr.getSession();
-            if (session) {
-                session.addEventListener('inputsourceschange', (event) => {
-                    console.log('Input sources changed:', {
-                        added: event.added.length,
-                        removed: event.removed.length,
-                        total: session.inputSources.length
-                    });
-                    
-                    // Reinitialize controllers when input sources change
-                    event.added.forEach((inputSource, index) => {
-                        console.log(`New input source added: ${inputSource.handedness}, profiles:`, inputSource.profiles);
-                        // Trigger controller manager to handle new input source
-                        this.controllerManager.handleNewInputSource(inputSource);
-                    });
-                    
-                    event.removed.forEach((inputSource) => {
-                        console.log(`Input source removed: ${inputSource.handedness}`);
-                        this.controllerManager.handleRemovedInputSource(inputSource);
-                    });
-                });
-                
-                // Poll for controllers in the first few seconds after session start
-                this.pollForControllers(session);
-            }
         });
         
         renderer.xr.addEventListener('sessionend', () => {
@@ -138,28 +111,6 @@ class VRDemo {
             this.multiplayerManager.updateVRMode(false);
             console.log('VR Session Ended');
         });
-    }
-
-    pollForControllers(session) {
-        let pollCount = 0;
-        const maxPolls = 60; // Poll for 3 seconds at 20fps
-        
-        const pollInterval = setInterval(() => {
-            pollCount++;
-            const inputSources = session.inputSources;
-            
-            console.log(`Controller poll ${pollCount}/${maxPolls}: Found ${inputSources.length} input sources`);
-            
-            if (inputSources.length > 0 || pollCount >= maxPolls) {
-                clearInterval(pollInterval);
-                console.log(`Controller polling finished. Found ${inputSources.length} input sources after ${pollCount} polls.`);
-                
-                // Ensure controller manager processes any found input sources
-                inputSources.forEach((inputSource) => {
-                    this.controllerManager.handleNewInputSource(inputSource);
-                });
-            }
-        }, 50); // Poll every 50ms
     }
 
     checkWebXRSupport() {
@@ -217,6 +168,9 @@ class VRDemo {
         this.lastFrameTime = time;
 
         if (frame && this.isVRSessionActive) {
+            // Poll for input sources to handle Quest 2 controller hibernation
+            this.sceneManager.pollInputSources();
+            
             // Update debug panel
             this.debugPanel.update(frame, this.sceneManager.getRenderer().xr);
             
