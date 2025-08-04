@@ -208,7 +208,7 @@ export class HandTracking {
                 // MediaPipe gives normalized coordinates (0-1), we need to convert to 3D space
                 const worldX = (landmark.x - 0.5) * 2; // Convert to -1 to 1 range
                 const worldY = (0.5 - landmark.y) * 2; // Flip Y and convert to -1 to 1 range
-                const worldZ = landmark.z * 2; // Scale Z appropriately
+                const worldZ = (landmark.z || 0) * 2; // Scale Z appropriately
                 
                 jointData[jointName] = {
                     position: {
@@ -304,6 +304,9 @@ export class HandTracking {
         
         if (validJointCount >= 2) {
             console.log(`[MOBILE HAND TRACKING] Broadcasting ${handedness} hand data: ${validJointCount} joints`);
+            
+            // Store locally for visualization
+            this.handJointData.set(handedness, jointData);
             
             document.dispatchEvent(new CustomEvent('handTrackingData', {
                 detail: {

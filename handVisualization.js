@@ -8,7 +8,7 @@ export class HandVisualization {
     handleRemoteHandTracking(data, avatarManager, room) {
         if (data.clientId === room.clientId) return;
         
-        console.log(`[MULTIPLAYER] Received remote hand tracking from ${data.username} (${data.clientId}): ${data.handedness} hand with ${data.validJointCount} joints`);
+        console.log(`[MULTIPLAYER] Received remote hand tracking from ${data.username} (${data.clientId}): ${data.handedness} hand with ${data.validJointCount} joints (source: ${data.source || 'VR'})`);
         
         // Store remote hand data
         if (!this.remoteHandData.has(data.clientId)) {
@@ -18,7 +18,8 @@ export class HandVisualization {
         this.remoteHandData.get(data.clientId)[data.handedness] = {
             joints: data.joints,
             timestamp: data.timestamp,
-            validJointCount: data.validJointCount
+            validJointCount: data.validJointCount,
+            source: data.source || 'VR'
         };
         
         // Update hand visualization for this player
