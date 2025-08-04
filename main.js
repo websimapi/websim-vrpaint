@@ -103,6 +103,12 @@ class VRDemo {
             this.debugPanel.updateSessionStatus('VR Session Active');
             this.multiplayerManager.updateVRMode(true);
             console.log('VR Session Started');
+            
+            // Add delay and re-initialize controllers to fix detection issues
+            setTimeout(() => {
+                console.log('Re-initializing controllers after VR session start...');
+                this.reinitializeControllers();
+            }, 500); // 500ms delay to allow VR system to fully establish
         });
         
         renderer.xr.addEventListener('sessionend', () => {
@@ -159,6 +165,28 @@ class VRDemo {
             canvas.style.width = '100vw';
             canvas.style.height = '100vh';
             canvas.style.zIndex = '1';
+        }
+    }
+
+    reinitializeControllers() {
+        // Re-setup controllers to ensure proper detection in VR
+        if (this.sceneManager && this.isVRSessionActive) {
+            console.log('Reinitializing controllers for proper VR detection...');
+            
+            // Clear existing controller manager state
+            if (this.controllerManager) {
+                this.controllerManager = null;
+            }
+            
+            // Recreate controller manager with fresh state
+            this.controllerManager = new VRControllerManager(this.sceneManager.getControllers());
+            
+            // Update interactive objects with new controller manager
+            if (this.interactiveObjects) {
+                this.interactiveObjects.controllerManager = this.controllerManager;
+            }
+            
+            console.log('Controllers reinitialized successfully');
         }
     }
 
