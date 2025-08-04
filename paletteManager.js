@@ -5,21 +5,26 @@ export class PaletteManager {
         this.scene = scene;
         this.selectedColor = 0xff0000; // Default red
         this.brushEnabled = true;
+        this.brushSize = 0.01; // Default brush size
+        this.minBrushSize = 0.005;
+        this.maxBrushSize = 0.03;
         this.localPaletteObject = null;
         this.lastColorTouch = new Map();
         this.lastToggleTouch = new Map();
+        this.lastSliderTouch = new Map();
+        this.sliderDragStart = new Map();
     }
 
     createPaintPalette(clientId, username, isLocalPlayer) {
         // Create palette base
-        const paletteGeometry = new THREE.BoxGeometry(0.3, 0.02, 0.2);
+        const paletteGeometry = new THREE.BoxGeometry(0.3, 0.02, 0.25); // Made slightly taller for slider
         const paletteMaterial = new THREE.MeshBasicMaterial({ color: 0xf0f0f0 });
         const palette = new THREE.Mesh(paletteGeometry, paletteMaterial);
-        palette.position.set(isLocalPlayer ? 0.2 : 9999, isLocalPlayer ? 1.0 : 9999, isLocalPlayer ? -0.3 : 9999); // Position local player's palette, hide others initially
+        palette.position.set(isLocalPlayer ? 0.2 : 9999, isLocalPlayer ? 1.0 : 9999, isLocalPlayer ? -0.3 : 9999);
         palette.userData = { 
             type: 'palette', 
             grabbable: true,
-            size: new THREE.Vector3(0.3, 0.02, 0.2), // Store size for edge grabbing
+            size: new THREE.Vector3(0.3, 0.02, 0.25), // Updated size
             clientId: clientId
         };
         
@@ -85,6 +90,9 @@ export class PaletteManager {
         
         swatchGroup.add(switchBaseItem);
         swatchGroup.add(switchIndicatorItem);
+
+        // Add brush size slider at the bottom
+        this.createBrushSizeSlider(swatchGroup);
         
         palette.add(swatchGroup);
 
@@ -105,7 +113,7 @@ export class PaletteManager {
         const labelMaterial = new THREE.MeshBasicMaterial({ map: labelTexture, transparent: true });
         const labelGeometry = new THREE.PlaneGeometry(0.2, 0.025);
         const label = new THREE.Mesh(labelGeometry, labelMaterial);
-        label.position.set(0, 0.012, -0.085); // Position on top edge of palette
+        label.position.set(0, 0.012, -0.11); // Moved slightly down for new palette size
         label.rotation.x = -Math.PI / 2;
         palette.add(label);
 
@@ -115,8 +123,85 @@ export class PaletteManager {
             this.localPaletteObject = palette;
         }
         
-        console.log(`Paint palette created for ${clientId} with ${colors.length} colors and brush toggle switch`);
+        console.log(`Paint palette created for ${clientId} with ${colors.length} colors, brush toggle switch, and brush size slider`);
         return palette;
+    }
+
+    createBrushSizeSlider(parentGroup) {
+        // Slider base track
+        const sliderTrackGeometry = new THREE.BoxGeometry(0.2, 0.005, 0.01);
+        const sliderTrackMaterial = new THREE.MeshBasicMaterial({ color: 0x666666 });
+        const sliderTrack = new THREE.Mesh(sliderTrackGeometry, sliderTrackMaterial);
+        sliderTrack.position.set(0, 0.013, 0.1);
+        sliderTrack.userData = { 
+            type: 'sliderTrack', 
+            interactable: true 
+        };
+        parentGroup.add(sliderTrack);
+
+        // Slider handle (triangular shape showing size)
+        const sliderHandleGeometry = new THREE.ConeGeometry(0.008, 0.015, 3);
+        const sliderHandleMaterial = new THREE.MeshBasicMaterial({ color: 0x4ecdc4 });
+        const sliderHandle = new THREE.Mesh(sliderHandleGeometry, sliderHandleMaterial);
+        sliderHandle.rotation.x = -Math.PI / 2;
+        sliderHandle.rotation.z = Math.PI / 2; // Point the triangle to the right
+        
+        // Position handle based on current brush size
+        const sliderPosition = this.getBrushSizeSliderPosition();
+        sliderHandle.position.set(sliderPosition, 0.018, 0.1);
+        sliderHandle.userData = { 
+            type: 'sliderHandle', 
+            interactable: true,
+            isDraggable: true
+        };
+        parentGroup.add(sliderHandle);
+
+        // Add size indicators (small and large triangles at ends)
+        const smallIndicatorGeometry = new THREE.ConeGeometry(0.003, 0.008, 3);
+        const smallIndicator = new THREE.Mesh(smallIndicatorGeometry, new THREE.MeshBasicMaterial({ color: 0x999999 }));
+        smallIndicator.rotation.x = -Math.PI / 2;
+        smallIndicator.rotation.z = Math.PI / 2;
+        smallIndicator.position.set(-0.09, 0.015, 0.1);
+        parentGroup.add(smallIndicator);
+
+        const largeIndicatorGeometry = new THREE.ConeGeometry(0.008, 0.015, 3);
+        const largeIndicator = new THREE.Mesh(largeIndicatorGeometry, new THREE.MeshBasicMaterial({ color: 0x999999 }));
+        largeIndicator.rotation.x = -Math.PI / 2;
+        largeIndicator.rotation.z = Math.PI / 2;
+        largeIndicator.position.set(0.09, 0.015, 0.1);
+        parentGroup.add(largeIndicator);
+    }
+
+    getBrushSizeSliderPosition() {
+        // Convert brush size to slider position (-0.08 to 0.08 range)
+        const normalizedSize = (this.brushSize - this.minBrushSize) / (this.maxBrushSize - this.minBrushSize);
+        return -0.08 + (normalizedSize * 0.16);
+    }
+
+    setBrushSizeFromSliderPosition(position) {
+        // Convert slider position to brush size
+        const clampedPosition = Math.max(-0.08, Math.min(0.08, position));
+        const normalizedPosition = (clampedPosition + 0.08) / 0.16;
+        this.brushSize = this.minBrushSize + (normalizedPosition * (this.maxBrushSize - this.minBrushSize));
+        
+        // Update slider handle position
+        if (this.localPaletteObject) {
+            this.localPaletteObject.traverse(item => {
+                if (item.userData.type === 'sliderHandle') {
+                    item.position.x = clampedPosition;
+                    // Scale the triangle to show brush size
+                    const sizeScale = 0.5 + (normalizedPosition * 1.5);
+                    item.scale.set(sizeScale, sizeScale, sizeScale);
+                }
+            });
+        }
+
+        console.log(`Brush size set to: ${this.brushSize.toFixed(4)}`);
+        
+        // Dispatch brush size change event
+        document.dispatchEvent(new CustomEvent('brushSizeChanged', {
+            detail: { size: this.brushSize }
+        }));
     }
 
     selectColor(color) {
@@ -161,7 +246,7 @@ export class PaletteManager {
             // Check if finger tip is near the palette
             const paletteDistance = fingerTipPosition.distanceTo(palette.position);
             if (paletteDistance < 0.3) {
-                // Check each color swatch and toggle switch
+                // Check each interactive element
                 palette.children[0].children.forEach(item => {
                     if (item.userData.type === 'colorSwatch') {
                         const worldPos = new THREE.Vector3();
@@ -198,10 +283,54 @@ export class PaletteManager {
                                 this.lastToggleTouch.set(touchKey, now);
                             }
                         }
+                    } else if (item.userData.type === 'sliderHandle' || item.userData.type === 'sliderTrack') {
+                        this.handleSliderInteraction(handedness, fingerTipPosition, item);
                     }
                 });
             }
         });
+    }
+
+    handleSliderInteraction(handedness, fingerTipPosition, sliderItem) {
+        const worldPos = new THREE.Vector3();
+        sliderItem.getWorldPosition(worldPos);
+        
+        const distance = fingerTipPosition.distanceTo(worldPos);
+        const touchKey = `${handedness}_slider`;
+        
+        if (distance < 0.025) { // Larger touch area for slider
+            const now = Date.now();
+            const lastTouchTime = this.lastSliderTouch.get(touchKey) || 0;
+            
+            // Check if this is the start of a new drag
+            if (!this.sliderDragStart.has(touchKey)) {
+                if (now - lastTouchTime > 100) { // Shorter cooldown for slider
+                    console.log(`${handedness} started dragging brush size slider`);
+                    this.sliderDragStart.set(touchKey, {
+                        startTime: now,
+                        startPosition: fingerTipPosition.clone()
+                    });
+                    this.lastSliderTouch.set(touchKey, now);
+                }
+            } else {
+                // Continue dragging - update brush size based on X position relative to palette
+                const dragData = this.sliderDragStart.get(touchKey);
+                if (dragData && this.localPaletteObject) {
+                    // Get relative X position on the slider
+                    const palettePosition = this.localPaletteObject.position;
+                    const relativeX = fingerTipPosition.x - palettePosition.x;
+                    
+                    // Constrain to slider range and update brush size
+                    this.setBrushSizeFromSliderPosition(relativeX);
+                }
+            }
+        } else {
+            // Finger moved away, end drag
+            if (this.sliderDragStart.has(touchKey)) {
+                console.log(`${handedness} finished dragging brush size slider`);
+                this.sliderDragStart.delete(touchKey);
+            }
+        }
     }
 
     checkColorSwatchTap(palette, position) {
@@ -237,6 +366,10 @@ export class PaletteManager {
 
     isBrushEnabled() {
         return this.brushEnabled;
+    }
+
+    getBrushSize() {
+        return this.brushSize;
     }
 
     getPaletteObject() {
