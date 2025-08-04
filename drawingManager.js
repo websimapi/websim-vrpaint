@@ -7,7 +7,6 @@ export class DrawingManager {
             color: 0xff0000,
             linewidth: 2
         });
-        this.currentBrushSize = 0.01; // Default brush size
         
         // Drawing state
         this.isDrawing = false;
@@ -44,12 +43,6 @@ export class DrawingManager {
         document.addEventListener('colorSelected', (event) => {
             this.drawingMaterial.color.setHex(event.detail.color);
         });
-
-        // Listen for brush size changes
-        document.addEventListener('brushSizeChanged', (event) => {
-            this.currentBrushSize = event.detail.size;
-            console.log(`Drawing brush size updated to: ${this.currentBrushSize.toFixed(4)}`);
-        });
     }
 
     startDrawing(startPosition, color) {
@@ -85,15 +78,14 @@ export class DrawingManager {
 
     stopDrawing() {
         if (this.isDrawing && this.currentStroke.length > 1) {
-            // Create permanent stroke tube before clearing current stroke
-            const curve = new THREE.CatmullRomCurve3(this.currentStroke);
-            const permanentGeometry = new THREE.TubeGeometry(curve, this.currentStroke.length * 2, this.currentBrushSize, 8, false);
-            const permanentTube = new THREE.Mesh(permanentGeometry, this.drawingMaterial.clone());
-            permanentTube.name = `permanentStroke_${Date.now()}_${Math.random()}`;
-            this.scene.add(permanentTube);
+            // Create permanent stroke line before clearing current stroke
+            const permanentGeometry = new THREE.BufferGeometry().setFromPoints(this.currentStroke);
+            const permanentLine = new THREE.Line(permanentGeometry, this.drawingMaterial.clone());
+            permanentLine.name = `permanentStroke_${Date.now()}_${Math.random()}`;
+            this.scene.add(permanentLine);
             
             this.strokes.push([...this.currentStroke]);
-            console.log('Finished stroke with', this.currentStroke.length, 'points and brush size', this.currentBrushSize.toFixed(4));
+            console.log('Finished stroke with', this.currentStroke.length, 'points');
 
             // Broadcast to multiplayer if available
             if (this.multiplayerManager) {
@@ -101,7 +93,7 @@ export class DrawingManager {
             }
         }
         
-        // Remove the temporary current stroke
+        // Remove the temporary current stroke line
         const existingLine = this.scene.getObjectByName('currentStroke');
         if (existingLine) {
             this.scene.remove(existingLine);
@@ -121,13 +113,11 @@ export class DrawingManager {
             this.scene.remove(existingLine);
         }
         
-        // Create tube geometry for variable width strokes
-        const curve = new THREE.CatmullRomCurve3(this.currentStroke);
-        const tubeGeometry = new THREE.TubeGeometry(curve, this.currentStroke.length * 2, this.currentBrushSize, 8, false);
-        const tubeMaterial = this.drawingMaterial.clone();
-        const tube = new THREE.Mesh(tubeGeometry, tubeMaterial);
-        tube.name = 'currentStroke';
-        this.scene.add(tube);
+        // Create new line for current stroke
+        const geometry = new THREE.BufferGeometry().setFromPoints(this.currentStroke);
+        const line = new THREE.Line(geometry, this.drawingMaterial.clone());
+        line.name = 'currentStroke';
+        this.scene.add(line);
     }
 
     updateDrawing(brushPosition, color, brushEnabled) {
@@ -200,13 +190,12 @@ export class DrawingManager {
             this.scene.remove(stroke.line);
         }
         
-        // Create tube for remote stroke (use default size for now)
-        const curve = new THREE.CatmullRomCurve3(stroke.points);
-        const tubeGeometry = new THREE.TubeGeometry(curve, stroke.points.length * 2, stroke.brushSize || 0.01, 8, false);
-        const tube = new THREE.Mesh(tubeGeometry, stroke.material);
-        tube.name = `remoteStroke_${stroke.clientId}`;
-        stroke.line = tube;
-        this.scene.add(tube);
+        // Create new line for remote stroke
+        const geometry = new THREE.BufferGeometry().setFromPoints(stroke.points);
+        const line = new THREE.Line(geometry, stroke.material);
+        line.name = `remoteStroke_${stroke.clientId}`;
+        stroke.line = line;
+        this.scene.add(line);
     }
 
     isCurrentlyDrawing() {

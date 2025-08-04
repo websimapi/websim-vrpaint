@@ -18,9 +18,6 @@ export class InteractiveObjects {
         this.drawingManager = new DrawingManager(scene);
         this.interactionManager = new InteractionManager(scene);
         
-        // Make palette manager globally accessible for slider interaction checks
-        window.paletteManager = this.paletteManager;
-        
         // Don't create objects immediately, wait for multiplayer connection
         this.setupEventListeners();
     }
@@ -190,7 +187,13 @@ export class InteractiveObjects {
     }
 
     onGrab(handedness, inputType, detail) {
-        this.interactionManager.onGrab(handedness, inputType, detail, this.allInteractiveObjects);
+        // Add color sphere to grabbable objects if it exists
+        const grabbableObjects = [...this.allInteractiveObjects];
+        if (this.paletteManager.colorSphere) {
+            grabbableObjects.push(this.paletteManager.colorSphere);
+        }
+        
+        this.interactionManager.onGrab(handedness, inputType, detail, grabbableObjects);
     }
 
     onRelease(handedness, inputType) {
