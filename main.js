@@ -107,6 +107,11 @@ class VRDemo {
             // Hide HTML UI elements to prevent overlay artifacts
             document.body.classList.add('vr-session-active');
             
+            // Explicitly hide UI elements and button to fix visual glitches
+            const uiElements = document.querySelectorAll('#info, #controls-info, #debug-panel');
+            uiElements.forEach(el => el.style.display = 'none');
+            button.style.display = 'none';
+            
             // Session state updates
             this.isVRSessionActive = true;
             this.sessionInitialized = false;
@@ -130,6 +135,11 @@ class VRDemo {
             
             // Restore HTML UI elements
             document.body.classList.remove('vr-session-active');
+            
+            // Explicitly restore UI elements and button
+            const uiElements = document.querySelectorAll('#info, #controls-info, #debug-panel');
+            uiElements.forEach(el => el.style.display = '');
+            button.style.display = 'block';
             
             // Session state updates
             this.isVRSessionActive = false;

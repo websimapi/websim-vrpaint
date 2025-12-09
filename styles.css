@@ -172,8 +172,12 @@ canvas {
 /* Hide UI overlays when VR session is active to prevent "black semi" artifacts */
 body.vr-session-active #info,
 body.vr-session-active #controls-info,
-body.vr-session-active #debug-panel {
+body.vr-session-active #debug-panel,
+body.vr-session-active #VRButton {
     display: none !important;
+    visibility: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
 }
 
 /* Hide UI elements for desktop-only view */
