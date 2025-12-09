@@ -47,22 +47,25 @@ class VRDemo {
         this.handTracking = new HandTracking();
         this.debugPanel = new DebugPanel();
         
-        // Initialize multiplayer
+        // Initialize multiplayer manager
         this.multiplayerManager = new MultiplayerManager(
             this.sceneManager.getScene(),
             this.sceneManager.getCamera(),
             this.sceneManager.getRenderer(),
             this.interactiveObjects
         );
-        await this.multiplayerManager.initialize();
+        
+        // Check for WebXR support immediately to ensure UI loads
+        this.checkWebXRSupport();
         
         // Make hand tracker globally accessible for drawing
         window.handTracker = this.handTracking;
         
-        // Check for WebXR support to conditionally show VR UI
-        this.checkWebXRSupport();
-        
+        // Start rendering loop immediately
         this.sceneManager.getRenderer().setAnimationLoop((time, frame) => this.render(time, frame));
+
+        // Initialize multiplayer in background
+        await this.multiplayerManager.initialize();
     }
 
     handleControllerEvent(eventType, index, event) {
@@ -211,30 +214,38 @@ class VRDemo {
         if ('xr' in navigator) {
             navigator.xr.isSessionSupported('immersive-vr').then((supported) => {
                 if (supported) {
-                    statusEl.textContent = 'WebXR VR supported';
-                    statusEl.className = 'supported';
-                    // VR is supported, remove desktop-only class to show UI
-                    document.body.classList.remove('desktop-only');
-                    // Setup VR button for VR-capable users (with proper session management)
-                    this.setupVR();
+                    this.enableVRMode(statusEl);
                 } else {
-                    statusEl.textContent = 'WebXR VR not supported. Desktop mode enabled.';
-                    statusEl.className = 'not-supported';
-                    // Keep desktop-only class, UI remains hidden, but ensure canvas is visible
-                    this.ensureCanvasVisible();
+                    this.enableDesktopMode(statusEl, 'WebXR VR not supported. Desktop mode enabled.');
                 }
             }).catch((error) => {
-                console.error('Error checking WebXR support:', error);
-                statusEl.textContent = 'Error checking VR support. Desktop mode enabled.';
-                statusEl.className = 'not-supported';
-                this.ensureCanvasVisible();
+                console.warn('Error checking WebXR support:', error);
+                // Attempt to show VR button anyway if there was an error checking
+                this.enableVRMode(statusEl);
             });
         } else {
-            statusEl.textContent = 'WebXR not available. Desktop mode enabled.';
-            statusEl.className = 'not-supported';
-            // Keep desktop-only class, UI remains hidden, but ensure canvas is visible
-            this.ensureCanvasVisible();
+            this.enableDesktopMode(statusEl, 'WebXR not available. Desktop mode enabled.');
         }
+    }
+
+    enableVRMode(statusEl) {
+        if (statusEl) {
+            statusEl.textContent = 'WebXR VR supported';
+            statusEl.className = 'supported';
+        }
+        // VR is supported, remove desktop-only class to show UI
+        document.body.classList.remove('desktop-only');
+        // Setup VR button for VR-capable users (with proper session management)
+        this.setupVR();
+    }
+
+    enableDesktopMode(statusEl, message) {
+        if (statusEl) {
+            statusEl.textContent = message;
+            statusEl.className = 'not-supported';
+        }
+        // Keep desktop-only class, UI remains hidden, but ensure canvas is visible
+        this.ensureCanvasVisible();
     }
 
     ensureCanvasVisible() {

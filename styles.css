@@ -132,6 +132,7 @@ canvas {
     position: fixed !important;
     bottom: 20px !important;
     right: 20px !important;
+    z-index: 1000 !important;
     background: linear-gradient(45deg, #ff6b6b, #4ecdc4) !important;
     border: none !important;
     padding: 15px 25px !important;
