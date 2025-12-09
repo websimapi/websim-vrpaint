@@ -169,6 +169,13 @@ canvas {
     border: 1px solid #ff6b6b;
 }
 
+/* Hide UI overlays when VR session is active to prevent "black semi" artifacts */
+body.vr-session-active #info,
+body.vr-session-active #controls-info,
+body.vr-session-active #debug-panel {
+    display: none !important;
+}
+
 /* Hide UI elements for desktop-only view */
 .desktop-only #info,
 .desktop-only #controls-info,

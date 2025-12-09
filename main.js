@@ -104,6 +104,9 @@ class VRDemo {
             button.textContent = 'EXIT VR';
             currentSession = session;
             
+            // Hide HTML UI elements to prevent overlay artifacts
+            document.body.classList.add('vr-session-active');
+            
             // Session state updates
             this.isVRSessionActive = true;
             this.sessionInitialized = false;
@@ -124,6 +127,9 @@ class VRDemo {
                 currentSession = null;
             }
             button.textContent = 'ENTER VR';
+            
+            // Restore HTML UI elements
+            document.body.classList.remove('vr-session-active');
             
             // Session state updates
             this.isVRSessionActive = false;

@@ -23,7 +23,7 @@ export class SceneManager {
         this.camera = new THREE.PerspectiveCamera(
             70, 
             window.innerWidth / window.innerHeight, 
-            0.1, // Standard near plane
+            0.01, // Reduced near plane to prevent clipping artifacts close to face
             100 // Reduced far plane
         );
 
