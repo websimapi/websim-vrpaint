@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { VRButton } from 'three/addons/webxr/VRButton.js';
+// import { VRButton } from 'three/addons/webxr/VRButton.js'; // Using custom implementation for better error handling
 import { VRControllerManager } from './vrControllerManager.js';
 import { InteractiveObjects } from './interactiveObjects.js';
 import { HandTracking } from './handTracking.js';
@@ -82,100 +82,124 @@ class VRDemo {
     }
 
     setupVR() {
-        // Prevent creating multiple VR buttons
-        if (this.vrButtonCreated) {
-            console.log('VR button already created, skipping...');
-            return;
-        }
+        if (this.vrButtonCreated) return;
 
         const renderer = this.sceneManager.getRenderer();
         
-        // Check if there's already an active session
-        if (renderer.xr.getSession()) {
-            console.log('VR session already active, not creating new button');
-            this.isVRSessionActive = true;
-            return;
-        }
-
-        const vrButton = VRButton.createButton(renderer);
-        document.body.appendChild(vrButton);
-        this.vrButtonCreated = true;
+        // Custom VR Button Implementation to handle errors and state better
+        const button = document.createElement('button');
+        button.id = 'VRButton';
+        button.textContent = 'ENTER VR';
+        // Styling is handled by CSS (#VRButton), but we ensure it's not hidden
+        button.style.display = 'block'; 
         
-        // Add session event listeners with proper initialization sequence
-        renderer.xr.addEventListener('sessionstart', async () => {
+        let currentSession = null;
+
+        const onSessionStarted = (session) => {
+            session.addEventListener('end', onSessionEnded);
+            renderer.xr.setSession(session);
+            button.textContent = 'EXIT VR';
+            currentSession = session;
+            
+            // Session state updates
             this.isVRSessionActive = true;
             this.sessionInitialized = false;
             this.inputSourcesReady = false;
             this.initializationRetries = 0;
             
-            this.debugPanel.updateSessionStatus('VR Session Starting - Initializing Input Sources...');
+            this.debugPanel.updateSessionStatus('VR Session Starting...');
             this.multiplayerManager.updateVRMode(true);
-            this.handTracking.setVRMode(true);
             console.log('VR Session Started - Beginning initialization sequence');
             
-            // Start input source initialization with delay
-            setTimeout(() => {
-                this.initializeInputSources();
-            }, 500); // Give the session time to fully initialize
-        });
-        
-        renderer.xr.addEventListener('sessionend', () => {
+            // Initialize input monitoring immediately
+            this.setupInputHandling(session);
+        };
+
+        const onSessionEnded = () => {
+            if (currentSession) {
+                currentSession.removeEventListener('end', onSessionEnded);
+                currentSession = null;
+            }
+            button.textContent = 'ENTER VR';
+            
+            // Session state updates
             this.isVRSessionActive = false;
             this.sessionInitialized = false;
             this.inputSourcesReady = false;
             this.debugPanel.updateSessionStatus('VR Session Ended');
             this.multiplayerManager.updateVRMode(false);
-            this.handTracking.setVRMode(false);
             console.log('VR Session Ended');
-        });
+        };
+
+        button.onclick = async () => {
+            if (currentSession === null) {
+                // Request new session
+                const sessionInit = { 
+                    optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking', 'layers'] 
+                };
+                
+                try {
+                    const session = await navigator.xr.requestSession('immersive-vr', sessionInit);
+                    onSessionStarted(session);
+                } catch (error) {
+                    console.error('Failed to create XR session:', error);
+                    this.debugPanel.updateSessionStatus(`VR Error: ${error.message}`);
+                    
+                    if (error.name === 'InvalidStateError' || error.message.includes('active')) {
+                        alert('A VR session is already running. Please check your headset menu to resume or exit.');
+                    } else {
+                        alert('Could not start VR session: ' + error.message);
+                    }
+                }
+            } else {
+                // End existing session
+                if (currentSession) {
+                    currentSession.end();
+                }
+            }
+        };
+
+        document.body.appendChild(button);
+        this.vrButtonCreated = true;
     }
 
-    initializeInputSources() {
-        const session = this.sceneManager.getRenderer().xr.getSession();
-        if (!session) {
-            console.log('No session available for input source initialization');
-            return;
-        }
-
-        console.log(`Input source initialization attempt ${this.initializationRetries + 1}/${this.maxInitializationRetries}`);
-        
-        // Check if input sources are available
-        const hasInputSources = session.inputSources && session.inputSources.length > 0;
-        const hasControllers = Array.from(session.inputSources).some(source => source.gamepad);
-        const hasHands = Array.from(session.inputSources).some(source => source.hand);
-        
-        console.log('Input source detection:', {
-            totalSources: session.inputSources.length,
-            hasControllers,
-            hasHands,
-            sources: Array.from(session.inputSources).map(source => ({
-                handedness: source.handedness,
-                hasGamepad: !!source.gamepad,
-                hasHand: !!source.hand,
-                targetRayMode: source.targetRayMode
-            }))
-        });
-
-        if (hasInputSources && (hasControllers || hasHands)) {
-            this.inputSourcesReady = true;
-            this.sessionInitialized = true;
-            this.debugPanel.updateSessionStatus('VR Session Active - Input Sources Ready');
-            console.log('Input sources are ready!');
-        } else {
-            this.initializationRetries++;
-            if (this.initializationRetries < this.maxInitializationRetries) {
-                console.log(`Input sources not ready yet, retrying in 1 second (attempt ${this.initializationRetries}/${this.maxInitializationRetries})`);
-                this.debugPanel.updateSessionStatus(`VR Session Active - Waiting for Input Sources (${this.initializationRetries}/${this.maxInitializationRetries})`);
-                
-                setTimeout(() => {
-                    this.initializeInputSources();
-                }, 1000);
-            } else {
-                console.log('Max initialization retries reached. Input sources may not be available.');
-                this.debugPanel.updateSessionStatus('VR Session Active - Input Sources Timeout');
-                this.sessionInitialized = true; // Allow the session to continue even without input sources
+    setupInputHandling(session) {
+        const checkInputs = () => {
+            if (session.inputSources && session.inputSources.length > 0) {
+                if (!this.inputSourcesReady) {
+                    this.inputSourcesReady = true;
+                    this.sessionInitialized = true;
+                    this.debugPanel.updateSessionStatus('VR Session Active - Inputs Ready');
+                    console.log(`Input sources detected: ${session.inputSources.length}`);
+                }
             }
-        }
+        };
+
+        // Check immediately
+        checkInputs();
+
+        // Listen for changes (controllers/hands connecting later)
+        session.addEventListener('inputsourceschange', (event) => {
+            console.log('Input sources changed:', event);
+            checkInputs();
+        });
+        
+        // Backup polling for the first few seconds
+        let retries = 0;
+        const maxRetries = 20;
+        const pollInterval = setInterval(() => {
+            checkInputs();
+            retries++;
+            if (this.inputSourcesReady || retries >= maxRetries || !this.isVRSessionActive) {
+                clearInterval(pollInterval);
+                if (!this.inputSourcesReady && this.isVRSessionActive) {
+                    console.log('Input source polling finished without sources. Waiting for events.');
+                    this.debugPanel.updateSessionStatus('VR Active - Waiting for controllers...');
+                    // We still mark session as initialized so rendering works
+                    this.sessionInitialized = true; 
+                }
+            }
+        }, 250);
     }
 
     checkWebXRSupport() {
@@ -194,19 +218,19 @@ class VRDemo {
                     // Setup VR button for VR-capable users (with proper session management)
                     this.setupVR();
                 } else {
-                    statusEl.textContent = 'WebXR VR not supported. Desktop/Mobile mode enabled.';
+                    statusEl.textContent = 'WebXR VR not supported. Desktop mode enabled.';
                     statusEl.className = 'not-supported';
                     // Keep desktop-only class, UI remains hidden, but ensure canvas is visible
                     this.ensureCanvasVisible();
                 }
             }).catch((error) => {
                 console.error('Error checking WebXR support:', error);
-                statusEl.textContent = 'Error checking VR support. Desktop/Mobile mode enabled.';
+                statusEl.textContent = 'Error checking VR support. Desktop mode enabled.';
                 statusEl.className = 'not-supported';
                 this.ensureCanvasVisible();
             });
         } else {
-            statusEl.textContent = 'WebXR not available. Desktop/Mobile mode enabled.';
+            statusEl.textContent = 'WebXR not available. Desktop mode enabled.';
             statusEl.className = 'not-supported';
             // Keep desktop-only class, UI remains hidden, but ensure canvas is visible
             this.ensureCanvasVisible();
@@ -241,7 +265,7 @@ class VRDemo {
                 // Update controller manager
                 this.controllerManager.update(frame, this.sceneManager.getRenderer().xr);
                 
-                // Update hand tracking (for drawing only) - VR mode
+                // Update hand tracking (for drawing only)
                 this.handTracking.update(frame, this.sceneManager.getRenderer().xr, this.interactiveObjects);
             }
             
@@ -255,7 +279,7 @@ class VRDemo {
                 { x: camera.rotation.x, y: camera.rotation.y, z: camera.rotation.z }
             );
         } else {
-            // Desktop/Mobile mode - still update multiplayer and mobile hand tracking runs independently
+            // Desktop mode - still update multiplayer
             this.interactiveObjects.update(time);
             
             const camera = this.sceneManager.getCamera();

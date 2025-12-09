@@ -95,10 +95,12 @@ export class MultiplayerManager {
                 }
             };
             
-            // Listen for local hand tracking data (both VR and mobile)
+            // Listen for local hand tracking data (only in VR mode)
             document.addEventListener('handTrackingData', (event) => {
-                console.log('Broadcasting hand tracking data:', event.detail);
-                this.broadcastHandTracking(event.detail);
+                if (this.isVRMode) {
+                    console.log('Broadcasting hand tracking data:', event.detail);
+                    this.broadcastHandTracking(event.detail);
+                }
             });
 
         } catch (error) {
@@ -157,8 +159,6 @@ export class MultiplayerManager {
         this.room.updatePresence({
             isVR: isVR
         });
-        
-        console.log(`VR mode updated to: ${isVR}`);
     }
 
     updatePlayerPosition(position, rotation = null) {
@@ -215,7 +215,7 @@ export class MultiplayerManager {
         const lastBroadcast = this.lastHandBroadcast.get(handData.handedness) || 0;
         if (now - lastBroadcast < this.handUpdateInterval) return;
         
-        console.log(`[MULTIPLAYER] Broadcasting ${handData.handedness} hand data with ${handData.validJointCount} joints from ${handData.source || 'VR'} to ${Object.keys(this.room.peers).length - 1} other clients`);
+        console.log(`[MULTIPLAYER] Broadcasting ${handData.handedness} hand data with ${handData.validJointCount} joints to ${Object.keys(this.room.peers).length - 1} other clients`);
         
         this.room.send({
             type: "handTracking",
@@ -224,8 +224,7 @@ export class MultiplayerManager {
             clientId: this.room.clientId,
             timestamp: handData.timestamp,
             validJointCount: handData.validJointCount,
-            username: this.room.peers[this.room.clientId]?.username || 'Unknown',
-            source: handData.source || 'VR'
+            username: this.room.peers[this.room.clientId]?.username || 'Unknown'
         });
         
         this.lastHandBroadcast.set(handData.handedness, now);

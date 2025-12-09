@@ -13,12 +13,6 @@
         }
     }
     </script>
-    
-    <!-- MediaPipe Hands for mobile hand tracking -->
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
 </head>
 <body class="desktop-only">
     <div id="info">
@@ -38,10 +32,6 @@
             <li>- Click and drag to paint</li>
             <li>- View and collaborate with VR users</li>
             <li>- Real-time synchronized drawing</li>
-            <li><strong>Mobile Mode:</strong></li>
-            <li>- Point camera at hands for tracking</li>
-            <li>- Pinch gestures to interact</li>
-            <li>- Draw in 3D space with hand movements</li>
         </ul>
     </div>
 
@@ -79,19 +69,6 @@
                 <h4>Raw Input Data</h4>
                 <div id="raw-input-data" style="font-family: monospace; font-size: 10px; max-height: 100px; overflow-y: auto;">No data</div>
             </div>
-        </div>
-    </div>
-
-    <!-- Mobile hand tracking video element (always visible for debugging) -->
-    <video id="mobile-camera" autoplay muted playsinline></video>
-    <canvas id="hand-tracking-canvas" style="display: none;"></canvas>
-    
-    <!-- Mobile hand tracking UI with better positioning -->
-    <div id="mobile-hand-ui" style="display: none;">
-        <div id="hand-tracking-status">Checking device compatibility...</div>
-        <button id="toggle-camera" style="margin-top: 10px; padding: 10px 15px; background: #4ecdc4; border: none; border-radius: 5px; color: white; cursor: pointer;">Initialize Camera</button>
-        <div style="margin-top: 10px; font-size: 12px; opacity: 0.8;">
-            Point camera at your hands and make pinch gestures to interact
         </div>
     </div>
 
