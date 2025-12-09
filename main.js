@@ -97,6 +97,8 @@ class VRDemo {
         button.style.display = 'block'; 
         
         let currentSession = null;
+        // Store removed elements to restore them later
+        const removedUiElements = [];
 
         const onSessionStarted = (session) => {
             session.addEventListener('end', onSessionEnded);
@@ -104,13 +106,30 @@ class VRDemo {
             button.textContent = 'EXIT VR';
             currentSession = session;
             
-            // Hide HTML UI elements to prevent overlay artifacts
-            document.body.classList.add('vr-session-active');
-            
-            // Explicitly hide UI elements and button to fix visual glitches
-            const uiElements = document.querySelectorAll('#info, #controls-info, #debug-panel');
-            uiElements.forEach(el => el.style.display = 'none');
-            button.style.display = 'none';
+            // Remove UI elements completely from DOM to prevent artifacts
+            // This fixes the "black semi-transparent boxes" glitch by removing the source elements entirely
+            const uiIds = ['info', 'controls-info', 'debug-panel'];
+            uiIds.forEach(id => {
+                const el = document.getElementById(id);
+                if (el && el.parentNode) {
+                    removedUiElements.push({
+                        element: el,
+                        parent: el.parentNode,
+                        nextSibling: el.nextSibling
+                    });
+                    el.parentNode.removeChild(el);
+                }
+            });
+
+            // Also remove the VR button from DOM
+            if (button.parentNode) {
+                removedUiElements.push({
+                    element: button,
+                    parent: button.parentNode,
+                    nextSibling: button.nextSibling
+                });
+                button.parentNode.removeChild(button);
+            }
             
             // Session state updates
             this.isVRSessionActive = true;
@@ -120,7 +139,7 @@ class VRDemo {
             
             this.debugPanel.updateSessionStatus('VR Session Starting...');
             this.multiplayerManager.updateVRMode(true);
-            console.log('VR Session Started - Beginning initialization sequence');
+            console.log('VR Session Started - UI elements removed from DOM');
             
             // Initialize input monitoring immediately
             this.setupInputHandling(session);
@@ -131,14 +150,17 @@ class VRDemo {
                 currentSession.removeEventListener('end', onSessionEnded);
                 currentSession = null;
             }
+            
+            // Restore UI elements to DOM
+            while (removedUiElements.length > 0) {
+                const item = removedUiElements.pop();
+                if (item.parent) {
+                    item.parent.insertBefore(item.element, item.nextSibling);
+                }
+            }
+
             button.textContent = 'ENTER VR';
-            
-            // Restore HTML UI elements
-            document.body.classList.remove('vr-session-active');
-            
-            // Explicitly restore UI elements and button
-            const uiElements = document.querySelectorAll('#info, #controls-info, #debug-panel');
-            uiElements.forEach(el => el.style.display = '');
+            // Ensure button is visible
             button.style.display = 'block';
             
             // Session state updates
@@ -147,14 +169,14 @@ class VRDemo {
             this.inputSourcesReady = false;
             this.debugPanel.updateSessionStatus('VR Session Ended');
             this.multiplayerManager.updateVRMode(false);
-            console.log('VR Session Ended');
+            console.log('VR Session Ended - UI elements restored');
         };
 
         button.onclick = async () => {
             if (currentSession === null) {
-                // Request new session
+                // Request new session - removed 'layers' to prevent distortion artifacts
                 const sessionInit = { 
-                    optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking', 'layers'] 
+                    optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] 
                 };
                 
                 try {
